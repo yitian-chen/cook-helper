@@ -1,0 +1,97 @@
+.tutorial-dialog {
+  width: min(970px, calc(100% - 28px));
+  max-height: calc(100dvh - 28px);
+  padding: 0;
+  color: var(--forest-dark);
+}
+
+.tutorial-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px clamp(14px, 3vw, 26px);
+  background: var(--paper);
+  border-bottom: 1px solid var(--border);
+}
+
+.tutorial-header h2 { font-size: clamp(18px, 2.6vw, 24px); }
+.tutorial-header button { flex-shrink: 0; min-height: 40px; }
+
+.tutorial-layout {
+  padding: clamp(14px, 3vw, 26px);
+}
+
+.tutorial-layout.has-chapters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 230px);
+  gap: clamp(14px, 3vw, 24px);
+  align-items: start;
+}
+
+.tutorial-media {
+  display: block;
+  overflow: hidden;
+  background: #161b17;
+  border-radius: 12px;
+}
+
+.tutorial-video {
+  display: block;
+  width: 100%;
+  max-height: min(58vh, 535px);
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #161b17;
+}
+
+.tutorial-camera {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 14px;
+}
+
+.tutorial-camera button { min-height: 40px; }
+.tutorial-camera button[aria-pressed="true"] { background: #e7eee3; }
+.tutorial-camera span, .tutorial-gestures, .tutorial-source {
+  color: var(--muted);
+  font-size: .86rem;
+}
+
+.tutorial-gestures, .tutorial-warning { margin: 8px 0; }
+.tutorial-warning { color: var(--accent); font-size: .9rem; }
+.tutorial-source { text-underline-offset: 3px; }
+
+.tutorial-chapters {
+  padding: 14px;
+  background: #f0f4eb;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.tutorial-dialog .tutorial-chapters h3 { margin: 0 0 8px; }
+.tutorial-chapters ol { list-style: none; margin: 0; padding: 0; }
+.tutorial-chapters li + li { margin-top: 5px; }
+
+.tutorial-chapters button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.tutorial-chapters button[aria-current="step"] { background: #dceadc; font-weight: 650; }
+.tutorial-time { color: var(--muted); flex-shrink: 0; font-size: .8rem; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 650px) {
+  .tutorial-layout.has-chapters { grid-template-columns: minmax(0, 1fr); }
+}

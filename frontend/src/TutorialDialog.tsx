@@ -1,0 +1,164 @@
+import {createElement, useEffect, useId, useRef, useState} from 'react';
+import './tutorial-dialog.css';
+
+export type Tutorial = {
+  title: string;
+  src: string;
+  chapters: {title: string; time: number}[];
+  source?: {creator: string; url: string};
+};
+
+type GesturePlayer = HTMLElement & {
+  enableCamera?: () => Promise<boolean>;
+  disableCamera?: () => void;
+};
+
+type GestureError = {code: string; name?: string};
+const cameraErrors: Record<string, string> = {
+  NotAllowedError: '摄像头权限未开启。可以在浏览器中授权后重试。',
+  NotFoundError: '没有检测到摄像头。',
+  NotReadableError: '摄像头可能正被其他程序使用。',
+};
+
+function formatTime(time: number) {
+  const seconds = Math.floor(time);
+  const minutes = Math.floor(seconds / 60);
+  return String(minutes) + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+export default function TutorialDialog({tutorial, onClose}: {
+  tutorial: Tutorial;
+  onClose: () => void;
+}) {
+  const titleId = useId();
+  const chapterId = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const player = useRef<GesturePlayer>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const request = useRef(0);
+  const [camera, setCamera] = useState<'off' | 'starting' | 'on'>('off');
+  const [cameraError, setCameraError] = useState('');
+  const [videoError, setVideoError] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [chapter, setChapter] = useState(-1);
+
+  useEffect(() => {
+    const modal = dialog.current;
+    const element = player.current;
+    const media = video.current;
+    if (modal && !modal.open) modal.showModal();
+    function onGestureError(event: Event) {
+      const error = (event as CustomEvent<GestureError>).detail;
+      if (error.code === 'PLAY_BLOCKED') {
+        setCameraError('浏览器暂未允许手势播放，请先用播放器的播放按钮启动视频。');
+      } else {
+        setCameraError(cameraErrors[error.name ?? ''] ?? '手势暂时无法启动，可以继续使用播放控件。');
+      }
+    }
+    const onCameraOff = () => setCamera('off');
+    element?.addEventListener('gep-error', onGestureError);
+    element?.addEventListener('gep-camera-off', onCameraOff);
+    return () => {
+      request.current += 1;
+      element?.removeEventListener('gep-error', onGestureError);
+      element?.removeEventListener('gep-camera-off', onCameraOff);
+      element?.disableCamera?.();
+      if (media && !media.paused) media.pause();
+    };
+  }, []);
+
+  function closeTutorial() {
+    request.current += 1;
+    player.current?.disableCamera?.();
+    if (video.current && !video.current.paused) video.current.pause();
+    onClose();
+  }
+
+  async function toggleCamera() {
+    setCameraError('');
+    if (camera !== 'off') {
+      request.current += 1;
+      player.current?.disableCamera?.();
+      setCamera('off');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('请在支持摄像头的浏览器中通过本机地址或 HTTPS 打开手势功能。');
+      return;
+    }
+
+    const generation = ++request.current;
+    setCamera('starting');
+    try {
+      const moduleUrl = '/gesture-player/gesture-video-player.js';
+      await import(/* @vite-ignore */ moduleUrl);
+      if (request.current !== generation) return;
+      const enabled = await player.current?.enableCamera?.();
+      if (request.current === generation) setCamera(enabled ? 'on' : 'off');
+    } catch {
+      if (request.current !== generation) return;
+      setCamera('off');
+      setCameraError('手势播放器加载失败，可以继续使用播放控件。');
+    }
+  }
+
+  function updateChapter() {
+    const time = video.current?.currentTime ?? 0;
+    let active = -1;
+    for (const [index, item] of tutorial.chapters.entries()) {
+      if (item.time > time + 0.05) break;
+      active = index;
+    }
+    setChapter(active);
+  }
+
+  function seek(time: number, index: number) {
+    const element = video.current;
+    if (!element || !Number.isFinite(element.duration)) return;
+    element.currentTime = Math.min(time, element.duration);
+    setChapter(index);
+  }
+
+  const media = <video ref={video} slot="media" className="tutorial-video" src={tutorial.src}
+    aria-label={tutorial.title} controls playsInline preload="metadata"
+    onLoadedMetadata={() => {setLoaded(true); updateChapter();}}
+    onTimeUpdate={updateChapter} onSeeked={updateChapter}
+    onPlay={() => setCameraError(current => current.startsWith('浏览器暂未允许') ? '' : current)}
+    onError={() => {setVideoError(true); setLoaded(false);}}/>;
+
+  return <dialog className="tutorial-dialog" ref={dialog} aria-labelledby={titleId} onClose={closeTutorial}>
+    <header className="tutorial-header">
+      <h2 id={titleId}>{tutorial.title}</h2>
+      <button type="button" onClick={() => dialog.current?.close()}>关闭</button>
+    </header>
+    <div className={tutorial.chapters.length ? 'tutorial-layout has-chapters' : 'tutorial-layout'}>
+      <div className="tutorial-player">
+        {createElement('gesture-video-player', {ref: player, tutorial: '', className: 'tutorial-media'}, media)}
+        {videoError && <p className="tutorial-warning" role="alert">视频无法播放，请检查文件或使用来源链接观看。</p>}
+        <div className="tutorial-camera">
+          <button type="button" aria-pressed={camera === 'on'} onClick={toggleCamera}>
+            {camera === 'off' ? '开启手势' : camera === 'on' ? '关闭手势' : '取消开启'}
+          </button>
+          <span role="status">{camera === 'starting' ? '正在启动摄像头…' : camera === 'on' ? '手势已开启' : '摄像头未开启'}</span>
+        </div>
+        <p className="tutorial-gestures">张开手掌继续，握拳暂停。拇指与食指捏合，其他三指伸直，左右移动可拖动进度。</p>
+        {cameraError && <p className="tutorial-warning" role="status">{cameraError}</p>}
+        {tutorial.source && <a className="tutorial-source" href={tutorial.source.url} target="_blank" rel="noreferrer">
+          {tutorial.source.creator ? tutorial.source.creator + ' · 原视频' : '原视频'}
+        </a>}
+      </div>
+      {!!tutorial.chapters.length && <section className="tutorial-chapters" aria-labelledby={chapterId}>
+        <h3 id={chapterId}>视频章节</h3>
+        <ol>
+          {tutorial.chapters.map((item, index) => <li key={index}>
+            <button type="button" disabled={!loaded} aria-current={index === chapter ? 'step' : undefined}
+              onClick={() => seek(item.time, index)}>
+              <span>{item.title}</span>
+              <span className="tutorial-time">{formatTime(item.time)}</span>
+            </button>
+          </li>)}
+        </ol>
+      </section>}
+    </div>
+  </dialog>;
+}

@@ -6,6 +6,7 @@ const paths = {
  settings:'M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4m-6 1v4',
  check:'m5 12 4 4L19 6',
  arrow:'M5 12h14m-6-6 6 6-6 6',
+ play:'M8 5v14l12-7Z',
  plus:'M12 5v14M5 12h14',
 };
 export default function WorkspaceIcon({name}: {name:keyof typeof paths}) {
