@@ -377,7 +377,7 @@ function App(){
      </li>)}</ul>:<span className="tool-waiting">请稍候…</span>}
     </section>}
     <MealInput draft={draft} onDraft={setDraft} file={file} onFile={setFile} onSend={send}
-     busy={busy} disabled={!run||!saved} sessionId={run?.session_id}
+     busy={busy} disabled={!run||!saved||!!openTutorial} sessionId={run?.session_id}
      placeholder={['输入手边的食材…','说说想换的菜或想吃什么…','补充刚买到的食材…','输入烹饪问题…'][stage]}/>
    </footer>
   </div>

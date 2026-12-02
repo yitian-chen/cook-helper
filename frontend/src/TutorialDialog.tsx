@@ -1,4 +1,5 @@
 import {createElement, useEffect, useId, useRef, useState} from 'react';
+import TutorialVoiceControl from './TutorialVoiceControl';
 import './tutorial-dialog.css';
 
 export type Tutorial = {
@@ -102,21 +103,38 @@ export default function TutorialDialog({tutorial, onClose}: {
     }
   }
 
-  function updateChapter() {
-    const time = video.current?.currentTime ?? 0;
+  function chapterAt(time: number) {
     let active = -1;
     for (const [index, item] of tutorial.chapters.entries()) {
       if (item.time > time + 0.05) break;
       active = index;
     }
-    setChapter(active);
+    return active;
   }
 
-  function seek(time: number, index: number) {
+  function updateChapter() {
+    setChapter(chapterAt(video.current?.currentTime ?? 0));
+  }
+
+  function seekChapter(index: number) {
     const element = video.current;
-    if (!element || !Number.isFinite(element.duration)) return;
-    element.currentTime = Math.min(time, element.duration);
+    if (!element || !Number.isFinite(element.duration)) return false;
+    element.currentTime = Math.min(tutorial.chapters[index].time, element.duration);
     setChapter(index);
+    return true;
+  }
+
+  function jumpByVoice(text: string) {
+    if (!dialog.current?.open) return '';
+    const command = text.normalize('NFKC').replace(/[\s\p{P}]/gu, '');
+    const match = /^(?:请|請)?(?:帮我|幫我)?(?:跳(?:转|轉)?到|回到|播放)?([上下])(?:一)?(?:步|章(?:节|節)?|[个個](?:章(?:节|節)?)?)(?:吧)?$/.exec(command);
+    if (!match) return '请说「上一步」或「下一步」。';
+
+    const current = chapterAt(video.current?.currentTime ?? 0);
+    const target = current + (match[1] === '上' ? -1 : 1);
+    if (target < 0) return '已经是最前面的章节。';
+    if (target >= tutorial.chapters.length) return '已经是最后一个章节。';
+    return seekChapter(target) ? '已跳到「' + tutorial.chapters[target].title + '」。' : '请等视频加载后重试。';
   }
 
   const media = <video ref={video} slot="media" className="tutorial-video" src={tutorial.src}
@@ -143,6 +161,7 @@ export default function TutorialDialog({tutorial, onClose}: {
         </div>
         <p className="tutorial-gestures">张开手掌继续，握拳暂停。拇指与食指捏合，其他三指伸直，左右移动可拖动进度。</p>
         {cameraError && <p className="tutorial-warning" role="status">{cameraError}</p>}
+        {!!tutorial.chapters.length && <TutorialVoiceControl disabled={!loaded} onTranscript={jumpByVoice}/>}
         {tutorial.source && <a className="tutorial-source" href={tutorial.source.url} target="_blank" rel="noreferrer">
           {tutorial.source.creator ? tutorial.source.creator + ' · 原视频' : '原视频'}
         </a>}
@@ -152,7 +171,7 @@ export default function TutorialDialog({tutorial, onClose}: {
         <ol>
           {tutorial.chapters.map((item, index) => <li key={index}>
             <button type="button" disabled={!loaded} aria-current={index === chapter ? 'step' : undefined}
-              onClick={() => seek(item.time, index)}>
+              onClick={() => seekChapter(index)}>
               <span>{item.title}</span>
               <span className="tutorial-time">{formatTime(item.time)}</span>
             </button>

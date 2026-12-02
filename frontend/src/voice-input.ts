@@ -63,7 +63,11 @@ function recognizeInBrowser(signal: AbortSignal, onListening: (stop: () => void)
     const phrases: string[] = [];
     const abort = () => {
       cleanup();
-      recognition.abort();
+      try {
+        recognition.abort();
+      } catch {
+        // Some browsers may already have stopped the microphone.
+      }
       reject(new DOMException('Cancelled', 'AbortError'));
     };
     const cleanup = () => {
@@ -96,7 +100,7 @@ function recognizeInBrowser(signal: AbortSignal, onListening: (stop: () => void)
   });
 }
 
-async function startRecording(signal: AbortSignal) {
+async function startRecording(signal: AbortSignal, recordingLimitMs: number) {
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder || !window.OfflineAudioContext) {
     throw new Error('当前页面无法录音。请使用支持录音的浏览器，通过 HTTPS 或本机地址打开。');
   }
@@ -156,7 +160,7 @@ async function startRecording(signal: AbortSignal) {
     try {
       recorder.start();
       signal.addEventListener('abort', abort, {once:true});
-      timer = setTimeout(stop, maxSeconds * 1000);
+      timer = setTimeout(stop, recordingLimitMs);
     } catch {
       fail();
     }
@@ -206,12 +210,13 @@ async function pcmWav(blob: Blob) {
 
 export async function recognizeVoice(
   signal: AbortSignal, onListening: (stop: () => void) => void, onTranscribing: () => void,
+  recordingLimitMs?: number,
 ) {
   const cloud = await configuredForCloud(signal);
   checkCancelled(signal);
   if (!cloud) return recognizeInBrowser(signal, onListening);
 
-  const {stop,audio} = await startRecording(signal);
+  const {stop,audio} = await startRecording(signal, recordingLimitMs ?? maxSeconds * 1000);
   onListening(stop);
   const recording = await audio;
   checkCancelled(signal);

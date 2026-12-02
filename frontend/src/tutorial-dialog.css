@@ -95,3 +95,19 @@
 @media (max-width: 650px) {
   .tutorial-layout.has-chapters { grid-template-columns: minmax(0, 1fr); }
 }
+
+.tutorial-voice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 0;
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.tutorial-voice button { min-height: 40px; }
+.tutorial-voice-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: .86rem;
+}
