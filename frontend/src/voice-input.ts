@@ -51,7 +51,7 @@ async function configuredForCloud(signal: AbortSignal) {
   throw new Error('暂时无法检查语音服务，请重试或直接输入文字。');
 }
 
-function recognizeInBrowser(signal: AbortSignal, onListening: (stop: () => void) => void) {
+function recognizeInBrowser(signal: AbortSignal, onListening: (stop: () => void) => void, ignoreSilence = false) {
   const browser = window as SpeechWindow;
   const SpeechRecognition = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
   if (!SpeechRecognition) {
@@ -83,6 +83,10 @@ function recognizeInBrowser(signal: AbortSignal, onListening: (stop: () => void)
     };
     recognition.onerror = ({error}) => {
       cleanup();
+      if (ignoreSilence && error === 'no-speech') {
+        resolve('');
+        return;
+      }
       reject(new Error(speechErrors[error] ?? '语音输入暂时不可用，可以直接输入文字。'));
     };
     recognition.onend = () => {
@@ -168,7 +172,8 @@ async function startRecording(signal: AbortSignal, recordingLimitMs: number) {
   return {stop,audio};
 }
 
-async function pcmWav(blob: Blob) {
+async function pcmWav(blob: Blob, ignoreSilence: boolean) {
+  if (!blob.size && ignoreSilence) return null;
   if (!blob.size) throw new Error('没有录到声音，请重试。');
 
   let audio: AudioBuffer;
@@ -199,31 +204,53 @@ async function pcmWav(blob: Blob) {
   tag(36, 'data');
   view.setUint32(40, samples * 2, true);
 
+  let peak = 0;
   for (let index = 0; index < samples; index++) {
     let sum = 0;
     for (const channel of channels) sum += channel[index];
     const amplitude = Math.max(-1, Math.min(1, sum / channels.length));
+    peak = Math.max(peak, Math.abs(amplitude));
     view.setInt16(44 + index * 2, Math.round(amplitude * (amplitude < 0 ? 32768 : 32767)), true);
   }
-  return new Blob([wav], {type:'audio/wav'});
+  return ignoreSilence && peak < 0.005 ? null : new Blob([wav], {type:'audio/wav'});
 }
 
 export async function recognizeVoice(
   signal: AbortSignal, onListening: (stop: () => void) => void, onTranscribing: () => void,
-  recordingLimitMs?: number,
 ) {
   const cloud = await configuredForCloud(signal);
   checkCancelled(signal);
-  if (!cloud) return recognizeInBrowser(signal, onListening);
+  return cloud
+    ? recognizeInCloud(signal, onListening, onTranscribing, maxSeconds * 1000)
+    : recognizeInBrowser(signal, onListening);
+}
 
-  const {stop,audio} = await startRecording(signal, recordingLimitMs ?? maxSeconds * 1000);
+export async function listenForVoiceCommands(signal: AbortSignal, onListening: () => void, onText: (text: string) => void) {
+  const cloud = await configuredForCloud(signal);
+  while (!signal.aborted) {
+    const text = cloud
+      ? await recognizeInCloud(signal, onListening, () => {}, 4000, true)
+      : await recognizeInBrowser(signal, onListening, true);
+    if (signal.aborted) return;
+    if (text.trim()) onText(text);
+    // Back off if the recognizer ends immediately without hearing anything.
+    if (!text.trim()) await new Promise(resolve => setTimeout(resolve, 300));
+  }
+}
+
+async function recognizeInCloud(
+  signal: AbortSignal, onListening: (stop: () => void) => void, onTranscribing: () => void,
+  recordingLimitMs: number, ignoreSilence = false,
+) {
+  const {stop,audio} = await startRecording(signal, recordingLimitMs);
   onListening(stop);
   const recording = await audio;
   checkCancelled(signal);
   onTranscribing();
 
-  const file = await pcmWav(recording);
+  const file = await pcmWav(recording, ignoreSilence);
   checkCancelled(signal);
+  if (!file) return '';
   const body = new FormData();
   body.append('file', file, 'speech.wav');
   let response: Response;
@@ -233,6 +260,7 @@ export async function recognizeVoice(
     checkCancelled(signal);
     throw new Error('语音服务暂时无法连接，请重试或直接输入文字。');
   }
+  if (ignoreSilence && response.status === 422) return '';
   const data = await response.json().catch(() => null);
   const text: unknown = data?.text;
   if (!response.ok || typeof text !== 'string') {

@@ -128,7 +128,7 @@ export default function TutorialDialog({tutorial, onClose}: {
     if (!dialog.current?.open) return '';
     const command = text.normalize('NFKC').replace(/[\s\p{P}]/gu, '');
     const match = /^(?:请|請)?(?:帮我|幫我)?(?:跳(?:转|轉)?到|回到|播放)?([上下])(?:一)?(?:步|章(?:节|節)?|[个個](?:章(?:节|節)?)?)(?:吧)?$/.exec(command);
-    if (!match) return '请说「上一步」或「下一步」。';
+    if (!match) return '';
 
     const current = chapterAt(video.current?.currentTime ?? 0);
     const target = current + (match[1] === '上' ? -1 : 1);

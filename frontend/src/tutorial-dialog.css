@@ -105,7 +105,7 @@
   margin-top: 8px;
   border-top: 1px solid var(--border);
 }
-.tutorial-voice button { min-height: 40px; }
+.tutorial-voice-status:empty { display: none; }
 .tutorial-voice-status {
   margin: 0;
   color: var(--muted);
