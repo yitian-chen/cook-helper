@@ -47,6 +47,7 @@ export default function TutorialDialog({tutorial, onClose}: {
     const modal = dialog.current;
     const element = player.current;
     const media = video.current;
+    if (media) media.volume = 0.6;
     if (modal && !modal.open) modal.showModal();
     function onGestureError(event: Event) {
       const error = (event as CustomEvent<GestureError>).detail;
@@ -59,6 +60,7 @@ export default function TutorialDialog({tutorial, onClose}: {
     const onCameraOff = () => setCamera('off');
     element?.addEventListener('gep-error', onGestureError);
     element?.addEventListener('gep-camera-off', onCameraOff);
+    void startCamera();
     return () => {
       request.current += 1;
       element?.removeEventListener('gep-error', onGestureError);
@@ -75,14 +77,18 @@ export default function TutorialDialog({tutorial, onClose}: {
     onClose();
   }
 
-  async function toggleCamera() {
-    setCameraError('');
+  function toggleCamera() {
     if (camera !== 'off') {
       request.current += 1;
       player.current?.disableCamera?.();
       setCamera('off');
       return;
     }
+    void startCamera();
+  }
+
+  async function startCamera() {
+    setCameraError('');
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError('请在支持摄像头的浏览器中通过本机地址或 HTTPS 打开手势功能。');
       return;
