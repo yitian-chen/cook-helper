@@ -4,6 +4,7 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CookingFlow, {type CookingTimeline} from './CookingFlow';
 import MealInput from './MealInput';
+import TutorialDialog, {type Tutorial} from './TutorialDialog';
 import MealReports, {type Nutrition,type Shopping} from './MealReports';
 import WorkspaceIcon from './WorkspaceIcon';
 import './style.css';
@@ -95,6 +96,8 @@ function App(){
  }
  const sessionDrawer=useRef<HTMLDialogElement>(null);
  const [sessions,setSessions]=useState<Session[]>([]);
+ const [tutorials,setTutorials]=useState<Record<string,Tutorial>>({});
+ const [openTutorial,setOpenTutorial]=useState<Tutorial|null>(null);
  const [catalog,setCatalog]=useState<Record<string,{name:string}>>({});
  const [prefs,setPrefs]=useState<Pref|null>(null),[saved,setSaved]=useState<Pref|null>(null);
  const [draft,setDraft]=useState('');
@@ -132,6 +135,9 @@ function App(){
    await loadSession(entries.find(entry=>entry.id===last)?.id??entries[0].id);
   }
   initialize().catch(e=>setError(e.message));
+  api<Record<string,Tutorial>>('/tutorials').then(setTutorials).catch(()=>{
+   // Recipes and cooking still work if the optional video catalog is unavailable.
+  });
  },[]);
  async function switchSession(id?:string){
   if(id && id===run?.session_id){sessionDrawer.current?.close();return}
@@ -224,6 +230,15 @@ function App(){
   const body={session_id:run.session_id,timeline_id:run.timeline.id,step_ids:stepIds,done,revision:run.revision,preferences_version:run.preferences_version};
   await action(async()=>applyState(await api<Run>('/v2/progress',body,'PUT')));
  }
+ function tutorialButton(id:string,name:string,showName=false){
+  const tutorial=Object.hasOwn(tutorials,id)?tutorials[id]:undefined;
+  if(!tutorial)return null;
+  return <button key={id} type="button" className="tutorial-button" aria-label={`观看${name}视频教程`}
+   aria-haspopup="dialog" onClick={()=>setOpenTutorial(tutorial)}>
+   <WorkspaceIcon name="play"/>{showName?name:'视频教程'}
+  </button>;
+ }
+ const cookingTutorials=run?.menu?.dishes.filter(dish=>Object.hasOwn(tutorials,dish.id))??[];
  const needsClarification=!!run?.questions?.length;
  const latestResponse=run?.messages.at(-1)?.content;
  function sessionList(){
@@ -304,7 +319,10 @@ function App(){
       <div className="panel-heading"><h2>推荐搭配</h2><span>{run.menu.people} 人份 · {run.menu.dishes.length} 道</span></div>
  <div className="dish-grid">{run.menu.dishes.map(d=><article className="recipe-card" key={d.id}>
  <small>{roles[d.course]??d.course} · {d.portions} 标准份</small><h3>{d.name}</h3>
- <button disabled={busy} aria-expanded={preview?.dish_id===d.id} onClick={()=>openAlternatives(d)}>{preview?.dish_id===d.id?'收起候选':'换这道'}</button>
+ <div className="recipe-actions">
+  {tutorialButton(d.id,d.name)}
+  <button disabled={busy} aria-expanded={preview?.dish_id===d.id} onClick={()=>openAlternatives(d)}>{preview?.dish_id===d.id?'收起候选':'换这道'}</button>
+ </div>
  {preview?.dish_id===d.id&&<div className="swap-panel" ref={panel} aria-label={d.name+'的替代菜'}>
  <h4>挑一道替代菜</h4>
  <form onSubmit={e=>{e.preventDefault();if(swapRequest.trim()&&!busy)menuAction('replace',d)}}>
@@ -316,7 +334,10 @@ function App(){
  <strong>{option.name}</strong><small>约 {option.minutes} 分钟</small>
  <p>{option.reason}{option.equipment.length?' · '+option.equipment.map(e=>kitchenLabels[e as keyof Kitchen]).join('、'):''}</p>
  <p>{(run.confirmed??run.ready)&&option.added.length?'多买 '+quantities(option.added):option.added.length?'需要额外采购':option.needs_shopping?'无需额外添购':'整餐无需添购'}{(run.confirmed??run.ready)&&option.saved.length?'；少买 '+quantities(option.saved):''}</p>
- <button disabled={busy} aria-label={'换成'+option.name} onClick={()=>menuAction('choose',d,option)}>换成这道</button></section>)}
+ <div className="recipe-actions">
+  {tutorialButton(option.id,option.name)}
+  <button disabled={busy} aria-label={'换成'+option.name} onClick={()=>menuAction('choose',d,option)}>换成这道</button>
+ </div></section>)}
  </div>}</article>)}</div>
  {run.undo_swap&&<div className="undo-swap">已换成{run.menu.dishes.find(d=>!run.undo_swap!.menu.dishes.some(old=>old.id===d.id))?.name} <button disabled={busy} onClick={()=>menuAction('undo')}>撤销换菜</button></div>}
       <div className="stage-actions">
@@ -333,6 +354,10 @@ function App(){
         <button className="primary" disabled={busy||needsClarification} onClick={()=>menuAction('ready')}>食材已备齐 <WorkspaceIcon name="arrow"/></button>}
       </div>
      </>}
+     {stage===3&&cookingTutorials.length>0&&<section className="surface cooking-tutorials" aria-labelledby="cooking-tutorials-title">
+      <h2 id="cooking-tutorials-title">视频教程</h2>
+      <div className="recipe-actions">{cookingTutorials.map(dish=>tutorialButton(dish.id,dish.name,true))}</div>
+     </section>}
      {stage===3&&run?.timeline&&<CookingFlow timeline={run.timeline} busy={busy} onMark={mark}/>}
      {stage===3&&run?.ready&&!run.timeline&&<section className="surface action-notice">
       <h2>{storedKitchen?'生成烹饪流程':'配置厨房'}</h2>
@@ -352,10 +377,11 @@ function App(){
      </li>)}</ul>:<span className="tool-waiting">请稍候…</span>}
     </section>}
     <MealInput draft={draft} onDraft={setDraft} file={file} onFile={setFile} onSend={send}
-     busy={busy} disabled={!run||!saved} sessionId={run?.session_id}
+     busy={busy} disabled={!run||!saved||!!openTutorial} sessionId={run?.session_id}
      placeholder={['输入手边的食材…','说说想换的菜或想吃什么…','补充刚买到的食材…','输入烹饪问题…'][stage]}/>
    </footer>
   </div>
+ {openTutorial&&<TutorialDialog key={openTutorial.src} tutorial={openTutorial} onClose={()=>setOpenTutorial(null)}/>}
  <dialog ref={kitchenDialog} aria-labelledby="kitchen-title"><div className="bar"><h2 id="kitchen-title">厨房配置</h2><button className="close" onClick={()=>kitchenDialog.current?.close()}>关闭</button></div>
  <p>填写可同时使用的数量，没有的设备填 0。配置将用于所有餐单。</p>
  {(Object.keys(kitchenLabels) as (keyof Kitchen)[]).map(key=><label className="equipment" key={key}>{kitchenLabels[key]}<input type="number" min={key==='cooks'?1:0} max={['steamer','rice_cooker','oven'].includes(key)?4:8} value={equipment[key]} onChange={e=>setEquipment({...equipment,[key]:Number(e.target.value)})}/></label>)}

@@ -1,0 +1,536 @@
+# 菜谱 ID 对应的本地视频及章节。time 是视频内的秒数。
+baked_salmon:
+  title: 香烤三文鱼教学视频
+  file: baked_salmon.mp4
+  source:
+    creator: 文森特别饿
+    url: https://www.bilibili.com/video/BV11o4y1w7ZU/
+  chapters:
+  - title: 备菜
+    time: 11
+  - title: 风味黄油
+    time: 31
+  - title: 锡纸包裹
+    time: 57
+  - title: 烤箱烤制
+    time: 85
+boiled_beef:
+  title: 水煮牛肉教学视频
+  file: boiled_beef.mp4
+  source:
+    creator: 日食记
+    url: https://www.bilibili.com/video/BV1V54y1W79s/
+  chapters:
+  - title: 切肉腌肉
+    time: 25
+  - title: 煮豆芽莴笋
+    time: 58
+  - title: 炒红油香料
+    time: 78
+  - title: 放入肉片
+    time: 98
+  - title: 热油浇葱蒜末
+    time: 144
+boiled_fish:
+  title: 水煮鱼片教学视频
+  file: boiled_fish.mp4
+  source:
+    creator: 美食强
+    url: https://www.bilibili.com/video/BV1qY411j7Nw/
+  chapters:
+  - title: 准备佐料并熬老油
+    time: 13
+  - title: 处理鱼
+    time: 95
+  - title: 准备小料和配菜
+    time: 251
+  - title: 煮鱼骨、鱼排和鱼片
+    time: 307
+braised_gluten:
+  title: 四喜烤麸教学视频
+  file: braised_gluten.mp4
+  source:
+    creator: 夕阳美食
+    url: https://www.bilibili.com/video/BV1Br4y1V7Pr/
+  chapters:
+  - title: 准备烤麸和配菜
+    time: 10
+  - title: 油炸烤麸
+    time: 95
+  - title: 炒并烧煮
+    time: 133
+braised_yellow_croaker:
+  title: 江浙红烧小黄鱼教学视频
+  file: braised_yellow_croaker.mp4
+  source:
+    creator: 美食家不二
+    url: https://www.bilibili.com/video/BV1JZ4y1p7B5/
+  chapters:
+  - title: 处理鱼
+    time: 11
+  - title: 切小料、生姜大蒜子小米椒
+    time: 54
+  - title: 煎鱼后红烧
+    time: 75
+broccoli:
+  title: 清炒西兰花教学视频
+  file: broccoli.mp4
+  source:
+    creator: 中华老当家
+    url: https://www.bilibili.com/video/BV1fP4y1Q7iE/
+  chapters:
+  - title: 西蓝花焯水
+    time: 3
+  - title: 蒜爆香、炒西蓝花
+    time: 26
+cabbage:
+  title: 清炒包菜教学视频
+  file: cabbage.mp4
+  source:
+    creator: 小厨大亮
+    url: https://www.bilibili.com/video/BV1pH4y1s7T6/
+  chapters:
+  - title: 切包菜蒜末
+    time: 0
+  - title: 准备料汁
+    time: 19
+  - title: 包菜焯水
+    time: 37
+  - title: 炒包菜
+    time: 55
+cantonese_beef_rice_noodle:
+  title: 干炒牛河教学视频
+  file: cantonese_beef_rice_noodle.mp4
+  source:
+    creator: 村驴
+    url: https://www.bilibili.com/video/BV1fQeWzeEuV/
+  chapters:
+  - title: 准备配菜、牛里脊腌制、豆芽、洋葱、小葱
+    time: 10
+  - title: 调料汁
+    time: 89
+  - title: 炒牛肉、配菜、河粉
+    time: 111
+cantonese_claypot_rice:
+  title: 广式腊味煲仔饭教学视频
+  file: cantonese_claypot_rice.mp4
+  source:
+    creator: 文怡wenyi
+    url: https://www.bilibili.com/video/BV1Gv411K7uV/
+  chapters:
+  - title: 浸泡大米
+    time: 1
+  - title: 调料汁
+    time: 20
+  - title: 砂锅煮米
+    time: 30
+  - title: 摆腊肠鸡蛋
+    time: 52
+cantonese_pork_congee:
+  title: 皮蛋瘦肉粥教学视频
+  file: cantonese_pork_congee.mp4
+  source:
+    creator: 主厨农国栋
+    url: https://www.bilibili.com/video/BV1K4411s71U/
+  chapters:
+  - title: 水开煮米
+    time: 4
+  - title: 皮蛋切块、猪肉切片、切姜丝
+    time: 19
+  - title: 腌制猪肉
+    time: 33
+  - title: 煮粥
+    time: 47
+  - title: 加调味料
+    time: 73
+cantonese_snow_pear_soup:
+  title: 雪梨银耳糖水教学视频
+  file: cantonese_snow_pear_soup.mp4
+  source:
+    creator: 董小厨家常菜
+    url: https://www.bilibili.com/video/BV11w411B7Rn/
+  chapters:
+  - title: 准备银耳
+    time: 15
+  - title: 准备雪梨
+    time: 28
+  - title: 银耳撕碎
+    time: 45
+  - title: 砂锅炖煮
+    time: 74
+cantonese_steamed_fish:
+  title: 清蒸鲈鱼教学视频
+  file: cantonese_steamed_fish.mp4
+  source:
+    creator: 何时下厨
+    url: https://www.bilibili.com/video/BV1qG411U7SQ/
+  chapters:
+  - title: 切姜、葱
+    time: 10
+  - title: 准备鲈鱼
+    time: 20
+  - title: 蒸鱼
+    time: 35
+  - title: 浇油调味
+    time: 40
+cantonese_steamed_pork_ribs:
+  title: 豉汁蒸排骨教学视频
+  file: cantonese_steamed_pork_ribs.mp4
+  source:
+    creator: 村驴
+    url: https://www.bilibili.com/video/BV1M74teJEm6/
+  chapters:
+  - title: 准备排骨
+    time: 12
+  - title: 炒蒜末豆豉
+    time: 25
+  - title: 准备辣椒葱花、南瓜
+    time: 43
+  - title: 腌制排骨
+    time: 57
+  - title: 蒸排骨
+    time: 132
+cantonese_turnip_cake:
+  title: 广式萝卜糕教学视频
+  file: cantonese_turnip_cake.mp4
+  source:
+    creator: 夏妈厨房Bili
+    url: https://www.bilibili.com/video/BV1YMCyYtEt1/
+  chapters:
+  - title: 萝卜擦丝
+    time: 6
+  - title: 炒腊肠虾米萝卜丝
+    time: 24
+  - title: 制萝卜丝浆
+    time: 54
+  - title: 蒸萝卜糕
+    time: 94
+celery_beef:
+  title: 芹菜炒牛肉教学视频
+  file: celery_beef.mp4
+  source:
+    creator: 美食强
+    url: https://www.bilibili.com/video/BV1sY4y147Yy/
+  chapters:
+  - title: 牛肉切丝腌制
+    time: 5
+  - title: 备菜、芹菜切段辣椒蒜末
+    time: 58
+  - title: 炒肉
+    time: 70
+  - title: 炒芹菜
+    time: 100
+chongqing_chili_chicken:
+  title: 辣子鸡教学视频
+  file: chongqing_chili_chicken.mp4
+  source:
+    creator: 半罐小伟
+    url: https://www.bilibili.com/video/BV1KhbpzaESB/
+  chapters:
+  - title: 处理鸡腿
+    time: 14
+  - title: 腌制鸡腿
+    time: 41
+  - title: 准备配料
+    time: 69
+  - title: 炒肉
+    time: 109
+cold_wood_ear:
+  title: 凉拌木耳教学视频
+  file: cold_wood_ear.mp4
+  source:
+    creator: 随手做美食
+    url: https://www.bilibili.com/video/BV1Hy4y1Y7FV/
+  chapters:
+  - title: 泡发木耳
+    time: 9
+  - title: 煮木耳
+    time: 34
+  - title: 准备配菜
+    time: 40
+  - title: 调制料汁并拌匀
+    time: 46
+corn_pork_rib_soup:
+  title: 玉米排骨汤教学视频
+  file: corn_pork_rib_soup.mp4
+  source:
+    creator: 小柒的美食
+    url: https://www.bilibili.com/video/BV1JA4y1f7zk/
+  chapters:
+  - title: 排骨泡水
+    time: 10
+  - title: 准备配菜
+    time: 39
+  - title: 排骨焯水
+    time: 62
+  - title: 炖煮
+    time: 164
+cucumber_egg:
+  title: 黄瓜炒蛋教学视频
+  file: cucumber_egg.mp4
+  source:
+    creator: 相遇味蕾
+    url: https://www.bilibili.com/video/BV1Fi4y1E7pt/
+  chapters:
+  - title: 准备配菜
+    time: 5
+  - title: 打蛋
+    time: 25
+  - title: 炒蛋
+    time: 37
+  - title: 炒黄瓜
+    time: 50
+dan_dan_noodles:
+  title: 担担面教学视频
+  file: dan_dan_noodles.mp4
+  source:
+    creator: 美食作家王刚R
+    url: https://www.bilibili.com/video/BV1Gq4y1S7JT/
+  chapters:
+  - title: 五花肉剁成小粒
+    time: 6
+  - title: 炒五花肉
+    time: 18
+  - title: 炒芽菜
+    time: 30
+  - title: 调味
+    time: 40
+  - title: 煮面
+    time: 78
+  - title: 将面条放入凉开水中冷却
+    time: 101
+di_san_xian:
+  title: 地三鲜教学视频
+  file: di_san_xian.mp4
+  source:
+    creator: 村驴
+    url: https://www.bilibili.com/video/BV1pr421K7Fq/
+  chapters:
+  - title: 茄子切块裹粉
+    time: 6
+  - title: 切好土豆、蒜、螺丝椒
+    time: 25
+  - title: 调料汁
+    time: 39
+  - title: 油炸土豆
+    time: 53
+  - title: 油炸茄子
+    time: 81
+  - title: 油炸辣椒
+    time: 108
+  - title: 余温炒蒜末
+    time: 111
+  - title: 放入料汁配菜翻炒
+    time: 117
+dim_sum_shrimp_dumplings:
+  title: 广式虾饺教学视频
+  file: dim_sum_shrimp_dumplings.mp4
+  source:
+    creator: 夏妈厨房Bili
+    url: https://www.bilibili.com/video/BV1sJ411m7oA/
+  chapters:
+  - title: 剥虾肉
+    time: 1
+  - title: 虾肉分两份、分别剁成虾泥和小块
+    time: 21
+  - title: 切姜末、马蹄
+    time: 42
+  - title: 加入佐料、搅打上劲
+    time: 53
+  - title: 冷藏15分钟
+    time: 77
+  - title: 烫棉絮、揉面团、切面剂
+    time: 80
+  - title: 擀开面皮
+    time: 120
+  - title: 包虾饺
+    time: 137
+  - title: 蒸虾饺
+    time: 159
+dongbei_chicken_mushroom:
+  title: 东北小鸡炖蘑菇教学视频
+  file: dongbei_chicken_mushroom.mp4
+  source:
+    creator: 美食作家王刚R
+    url: https://www.bilibili.com/video/BV1pg4y1z7Ti/
+  chapters:
+  - title: 鸡剁块
+    time: 2
+  - title: 浸泡红薯粉榛蘑
+    time: 25
+  - title: 切配菜
+    time: 48
+  - title: 鸡焯水
+    time: 64
+  - title: 炒鸡、炖鸡
+    time: 84
+dongbei_stew:
+  title: 东北乱炖教学视频
+  file: dongbei_stew.mp4
+  source:
+    creator: 村驴
+    url: https://www.bilibili.com/video/BV1xf421i7ki/
+  chapters:
+  - title: 切配菜
+    time: 8
+  - title: 煸炒五花肉
+    time: 38
+  - title: 依次下豆角、茄子、土豆
+    time: 60
+dongpo_pork:
+  title: 东坡肉教学视频
+  file: dongpo_pork.mp4
+  source:
+    creator: 夏叔厨房
+    url: https://www.bilibili.com/video/BV1udMuzLEKA/
+  chapters:
+  - title: 烙肉
+    time: 4
+  - title: 定型排油切块
+    time: 28
+  - title: 煎肉
+    time: 62
+  - title: 小火炖煮
+    time: 76
+dry_fried_green_beans:
+  title: 干煸四季豆教学视频
+  file: dry_fried_green_beans.mp4
+  source:
+    creator: 小厨大亮
+    url: https://www.bilibili.com/video/BV1aK4y1Z7S9/
+  chapters:
+  - title: 摘豆角、洗豆角
+    time: 5
+  - title: 剁猪肉末葱蒜辣椒
+    time: 27
+  - title: 炒豆角
+    time: 56
+  - title: 炒肉末
+    time: 79
+dry_fried_potato:
+  title: 干锅土豆片教学视频
+  file: dry_fried_potato.mp4
+  source:
+    creator: 卷卷名字被吃掉了
+    url: https://www.bilibili.com/video/BV1ZZ4y1A7HK/
+  chapters:
+  - title: 土豆切片泡水
+    time: 11
+  - title: 准备青红椒、蒜末、五花肉
+    time: 19
+  - title: 煎土豆片
+    time: 25
+  - title: 炒菜
+    time: 38
+egg_rice:
+  title: 蛋炒饭教学视频
+  file: egg_rice.mp4
+  source:
+    creator: 美食强
+    url: https://www.bilibili.com/video/BV1xG411p74z/
+  chapters:
+  - title: 切葱花、腊肠等配菜
+    time: 9
+  - title: 炒蛋
+    time: 24
+  - title: 炒饭
+    time: 64
+eggplant_potato_stew:
+  title: 东北茄子炖土豆教学视频
+  file: eggplant_potato_stew.mp4
+  source:
+    creator: 阿白的金手指厨房
+    url: https://www.bilibili.com/video/BV1cT421k7J5/
+  chapters:
+  - title: 处理食材、茄子土豆辣椒
+    time: 14
+  - title: 炒茄子和土豆
+    time: 101
+  - title: 加水炖煮
+    time: 143
+  - title: 焖制15分钟
+    time: 162
+fish_fragrant_eggplant:
+  title: 鱼香茄子教学视频
+  file: fish_fragrant_eggplant.mp4
+  source:
+    creator: 阿白的金手指厨房
+    url: https://www.bilibili.com/video/BV1Br421n7Wt/
+  chapters:
+  - title: 处理食材、茄子青椒蒜姜
+    time: 13
+  - title: 准备料汁
+    time: 80
+  - title: 给茄子杀水
+    time: 96
+  - title: 看火候
+    time: 106
+  - title: 煎茄子、炒肉末、茄子
+    time: 115
+fish_fragrant_pork:
+  title: 鱼香肉丝教学视频
+  file: fish_fragrant_pork.mp4
+  source:
+    creator: 阿杰的小客栈
+    url: https://www.bilibili.com/video/BV16P4y1T7QN/
+  chapters:
+  - title: 胡萝卜青椒、木耳、里脊肉切丝
+    time: 4
+  - title: 腌肉、制鱼香汁
+    time: 9
+  - title: 炒肉丝、配菜
+    time: 19
+french_toast:
+  title: 法式吐司教学视频
+  file: french_toast.mp4
+  source:
+    creator: YouTube精选字幕组
+    url: https://www.bilibili.com/video/BV1Z6421M7Ho/
+  chapters:
+  - title: 打蛋
+    time: 15
+  - title: 牛奶浸泡吐司
+    time: 39
+  - title: 蛋液包裹吐司
+    time: 116
+  - title: 黄油煎吐司
+    time: 132
+garlic_bok_choy:
+  title: 蒜蓉小白菜教学视频
+  file: garlic_bok_choy.mp4
+  source:
+    creator: 好爸爸家常菜
+    url: https://www.bilibili.com/video/BV1fy4y1e74t/
+  chapters:
+  - title: 切小白菜、剁蒜蓉
+    time: 13
+  - title: 爆香蒜蓉、炒小白菜
+    time: 61
+garlic_eggplant:
+  title: 蒜香茄子教学视频
+  file: garlic_eggplant.mp4
+  source:
+    creator: 瑶姐的小厨房
+    url: https://www.bilibili.com/video/BV1qy4y1j72J/
+  chapters:
+  - title: 备菜、切茄子、腌制、切蒜
+    time: 10
+  - title: 调酱汁
+    time: 30
+  - title: 茄子过水挤干
+    time: 37
+  - title: 炒茄子
+    time: 44
+garlic_spinach:
+  title: 蒜蓉菠菜教学视频
+  file: garlic_spinach.mp4
+  source:
+    creator: 老郭说美食
+    url: https://www.bilibili.com/video/BV16Y4y1e7Tb/
+  chapters:
+  - title: 备菜、洗切菠菜切蒜末
+    time: 4
+  - title: 焯水
+    time: 13
+  - title: 炒菠菜
+    time: 33

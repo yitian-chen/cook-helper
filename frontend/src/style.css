@@ -216,3 +216,11 @@ dialog input[type=number] { width: 74px; margin: 4px; }
   .recipe-card { padding: 12px; }
   .recipe-card h3 { font-size: 17px; }
 }
+
+.recipe-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+button.tutorial-button { background: #e5eee0; color: var(--forest-dark); border-color: #bdd0bf; }
+button.tutorial-button:hover { background: #d8e7d3; }
+.tutorial-button svg { width: 15px; height: 15px; flex: 0 0 auto; }
+.cooking-tutorials { display: grid; gap: 10px; padding: 15px 20px; margin-bottom: 15px; }
+.cooking-tutorials h2 { margin: 0; font-size: 16px; }
+.cooking-tutorials button { font-size: 13px; padding: 6px 10px; }

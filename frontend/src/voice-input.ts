@@ -51,7 +51,7 @@ async function configuredForCloud(signal: AbortSignal) {
   throw new Error('暂时无法检查语音服务，请重试或直接输入文字。');
 }
 
-function recognizeInBrowser(signal: AbortSignal, onListening: (stop: () => void) => void) {
+function recognizeInBrowser(signal: AbortSignal, onListening: (stop: () => void) => void, ignoreSilence = false) {
   const browser = window as SpeechWindow;
   const SpeechRecognition = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
   if (!SpeechRecognition) {
@@ -63,7 +63,11 @@ function recognizeInBrowser(signal: AbortSignal, onListening: (stop: () => void)
     const phrases: string[] = [];
     const abort = () => {
       cleanup();
-      recognition.abort();
+      try {
+        recognition.abort();
+      } catch {
+        // Some browsers may already have stopped the microphone.
+      }
       reject(new DOMException('Cancelled', 'AbortError'));
     };
     const cleanup = () => {
@@ -79,6 +83,10 @@ function recognizeInBrowser(signal: AbortSignal, onListening: (stop: () => void)
     };
     recognition.onerror = ({error}) => {
       cleanup();
+      if (ignoreSilence && error === 'no-speech') {
+        resolve('');
+        return;
+      }
       reject(new Error(speechErrors[error] ?? '语音输入暂时不可用，可以直接输入文字。'));
     };
     recognition.onend = () => {
@@ -209,8 +217,24 @@ export async function recognizeVoice(
 ) {
   const cloud = await configuredForCloud(signal);
   checkCancelled(signal);
-  if (!cloud) return recognizeInBrowser(signal, onListening);
+  return cloud
+    ? recognizeInCloud(signal, onListening, onTranscribing)
+    : recognizeInBrowser(signal, onListening);
+}
 
+export async function listenForVoiceCommands(signal: AbortSignal, onListening: () => void, onText: (text: string) => void) {
+  while (!signal.aborted) {
+    const text = await recognizeInBrowser(signal, onListening, true);
+    if (signal.aborted) return;
+    if (text.trim()) onText(text);
+    // Back off if the recognizer ends immediately without hearing anything.
+    if (!text.trim()) await new Promise(resolve => setTimeout(resolve, 300));
+  }
+}
+
+async function recognizeInCloud(
+  signal: AbortSignal, onListening: (stop: () => void) => void, onTranscribing: () => void,
+) {
   const {stop,audio} = await startRecording(signal);
   onListening(stop);
   const recording = await audio;

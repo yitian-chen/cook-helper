@@ -1,6 +1,6 @@
 # 灶边 · Cook Helper
 
-Python 自建 Agent loop + React Web 厨房助手 v2。默认推理模型为 qwen3.8-flash，使用 OpenAI 格式的 chat completions 和原生工具调用。
+Python 自建 Agent loop + React Web 厨房助手 v4。默认推理模型为 qwen3.8-flash，使用 OpenAI 格式的 chat completions 和原生工具调用。
 
 ## 本地启动
 
@@ -26,6 +26,15 @@ Python 自建 Agent loop + React Web 厨房助手 v2。默认推理模型为 qwe
 
 菜谱包含 92 道中餐和 8 道西餐。每道菜谱都有菜系 `cuisine` 和餐桌角色 `course`。菜系包括家常中餐、川菜、江浙菜、东北菜、鲁菜、粤菜和西餐。角色包括主菜、配菜、汤羹、主食和甜品。`tags` 记录家常、快手、辣味、酸甜等特征，其中快手指 20 分钟内。分类随匹配结果返回，留给后续偏好打分使用。部分新增食材尚无可用的营养参考值，估算时会列出未计入项。
 
+## 视频教程
+
+启动后，有视频的菜谱会显示「视频教程」。选菜和烹饪时都可以打开，点击节点即可跳到对应片段。
+
+- 默认从项目旁边的 `../videos` 读取原片。若素材在别处，可以在启动环境或项目 `.env` 设置 `COOK_TUTORIAL_VIDEO_DIR`。视频文件名须与 `data/tutorials.yaml` 中的配置一致，视频和标注都就绪后才显示入口。
+- 打开教程会自动启动手势识别。授权摄像头后，张开手掌继续播放，握拳暂停，拇指和食指捏合、其余三指伸直后，左右移动可以拖动进度。识别在浏览器本地运行。摄像头需要本机地址或 HTTPS，普通播放控件始终可用。
+- 打开教程后会自动开启语音监听。授权麦克风后，直接说「上一步」或「下一步」即可跳转章节，关闭教程会停止监听。章节指令使用浏览器自带的语音识别。教程初始音量为 60%。
+- 随课程提供的原片使用 HEVC。若目标浏览器无法播放，可用 FFmpeg 将素材转为 H.264，并将 `COOK_TUTORIAL_VIDEO_DIR` 指向转换后的目录，保留原文件名和时长。
+
 ## 检查
 
     PYTHONPATH=backend .venv/bin/python scripts/check_llm.py
@@ -39,7 +48,7 @@ check_llm 会产生少量真实 API 调用，验证文本、工具调用和工�
 
 当前为单用户本地应用，默认仅监听本机，无登录鉴权。SQLite 与压缩、清除元数据后的上传图片保存在 runtime，不提交 Git。服务重启时未完成任务会标记失败，可重新创建。取消后已发出的 API 请求可能仍完成，但不会覆盖取消状态。
 
-当前开发分支为 `version/v2`，按可验证的开发阶段分次提交。
+当前开发分支为 `version/v4`，按可验证的开发阶段分次提交。
 
 详见 [实施计划](docs/IMPLEMENTATION_PLAN.md) 和 [验证记录](docs/MVP_VALIDATION.md)。
 

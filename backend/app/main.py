@@ -25,6 +25,8 @@ from .v2 import router as v2_router
 app.include_router(v2_router)
 from .voice_input import router as voice_router
 app.include_router(voice_router)
+from .tutorials import router as tutorials_router
+app.include_router(tutorials_router)
 class NewRun(Strict):
     image_id: str | None = None
 class Confirmation(Strict):
