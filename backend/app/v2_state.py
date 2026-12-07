@@ -72,6 +72,7 @@ def active(session_id=DEFAULT):
         state["messages"]=value["messages"]
         for key in ("items","extra_foods","questions"):
             state[key]=value[key]
+        state["question_options"]=value.get("question_options",{})
         if value.get("menu"):
             state["prior_options"]={**value["menu"]["options"],"people":None}
     return state

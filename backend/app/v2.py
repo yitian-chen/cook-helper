@@ -1,7 +1,9 @@
 import json
+import re
+from uuid import uuid4
 from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import Field
+from pydantic import Field, ValidationError
 from . import store, v2_state
 from .cooking import Kitchen, schedule
 from .domain import Preferences, Strict, PANTRY_PROMPT, INGREDIENTS
@@ -20,9 +22,11 @@ class Versioned(Strict):
 class Turn(Versioned):
     text:str=Field(default="",max_length=12000)
     image_id:str|None=None
-    action:Literal["chat","replace","choose","undo","confirm","ready","schedule","replan"]="chat"
+    action:Literal["chat","clarify","replace","choose","undo","confirm","ready","schedule","replan"]="chat"
     dish_id:str|None=None
     target_id:str|None=None
+    question:str|None=Field(default=None,max_length=1000)
+    choice:str|None=Field(default=None,max_length=80)
 
 class Settings(Versioned):
     kitchen:Kitchen
@@ -62,9 +66,21 @@ def sessions():
 def create_session():
     return v2_state.new_session()
 
+def question_options(state):
+    result = {}
+    saved = state.get("question_options", {})
+    for question in state["questions"]:
+        match = re.search(r"(?:^|[：:，,])(?:是|可能是)?([^？?，,：:]{1,15}?)(?:还是|或是)([^？?，,：:]{1,15})[？?。]?$", question)
+        legacy_options = [match[1].rsplit("是",1)[-1], match[2]] if match else []
+        options = saved.get(question) or legacy_options
+        result[question] = list(dict.fromkeys(option.strip() for option in options if 0 < len(option.strip()) <= 80))
+    return result
+
+
 @router.get("/current")
 def get_current(session_id:str=v2_state.DEFAULT):
-    return {**v2_state.active(session_id),"kitchen":store.get("v2:kitchen")}
+    state=v2_state.active(session_id)
+    return {**state,"question_options":question_options(state),"kitchen":store.get("v2:kitchen")}
 
 @router.put("/kitchen")
 def configure(body:Settings):
@@ -102,7 +118,7 @@ def progress(body:SingleStepProgress|GroupProgress):
 HELP={
  "recognize_ingredients":"识别上传的图片",
  "write_inventory":"保存这条消息中的食材及身份澄清。工具直接读取照片和原始消息，请传空对象 {}。",
- "compose_menu":"按人数和用户明确要求生成整餐。dishes 为菜数，不含白饭；soup 包含于菜数。",
+ "compose_menu":"按人数和用户明确要求生成整餐。people、dishes 为整数；staple、soup 只能是 true 或 false。dishes 不含白饭，包含汤。",
  "replace_dish":"比较替代菜，指定原菜 ID。可选主要食材、排除食材、避用设备或快手。仅用户点名目标菜时传 target_name 中文菜名",
  "choose_dish":"应用用户选中的替代菜",
  "undo_swap":"撤销上次换菜",
@@ -134,14 +150,51 @@ def schema(name,state):
         params["properties"]["dish_id"]["enum"]=[d["id"] for d in state["menu"]["dishes"]]
     return {"type":"function","function":{"name":name,"description":HELP[name],"parameters":params}}
 
+def bound_call(name):
+    return {"role":"assistant","content":None,"tool_calls":[{
+        "id":"local-"+uuid4().hex,"type":"function","function":{"name":name,"arguments":"{}"},
+    }]}
+
+
+def requested_menu_options(options, args):
+    valid = {key:value for key,value in args.items() if key in MenuOptions.model_fields}
+    try:
+        return MenuOptions.model_validate({**options.model_dump(),**valid})
+    except ValidationError as error:
+        for problem in error.errors():
+            valid.pop(problem["loc"][0], None)
+        return MenuOptions.model_validate({**options.model_dump(),**valid})
+
+
+def apply_food_choice(state, question, choice):
+    options = question_options(state)
+    if question not in options or (choice is not None and choice not in options[question]):
+        raise HTTPException(422,"请选择当前问题中的食材或跳过")
+    state["questions"].remove(question)
+    state["question_options"]=question_options(state)
+    if choice is not None:
+        key = next((key for key,item in INGREDIENTS.items() if item["name"]==choice), None)
+        if key:
+            existing = next((item for item in state["items"] if item["ingredient_id"]==key),None)
+            if not existing:
+                state["items"].append(dict(ingredient_id=key,amount=None,unit="piece"))
+            elif existing["amount"]==0:
+                existing.update(amount=None,unit="piece")
+            state.setdefault("preferred_foods",[]).append(key)
+        elif choice not in state["extra_foods"]:
+            state["extra_foods"].append(choice)
+    if not state["questions"] and not state["items"] and not state["extra_foods"]:
+        state["questions"]=["手边有哪些可以用的食材？"]
+
+
 async def assistant_turn(state,text,*,body,report=None):
     prefs=Preferences.model_validate({k:v for k,v in store.preferences().items() if k!="version"})
     kitchen=store.get("v2:kitchen")
     old=state["menu"]
     supplementing=bool(old and menu_confirmed(state) and not state["ready"])
-    if body.action not in ("chat","replan") and not old:
+    if body.action not in ("chat","clarify","replan") and not old:
         raise HTTPException(409,"请先生成餐单")
-    if state["questions"] and body.action!="chat":
+    if state["questions"] and body.action not in ("chat","clarify"):
         raise HTTPException(409,"请先确认食材身份")
     if body.action=="schedule" and (not state["ready"] or not kitchen):
         raise HTTPException(409,"请先确认食材备齐并配置厨房")
@@ -155,8 +208,14 @@ async def assistant_turn(state,text,*,body,report=None):
         trigger["choose"]=f"把{CATALOG[body.dish_id].name}换成{CATALOG[body.target_id].name}"
     if body.action=="undo" and not state.get("undo_swap"):
         raise HTTPException(409,"当前没有可撤销的换菜")
+    if body.action=="clarify":
+        apply_food_choice(state,body.question,body.choice)
+        trigger["clarify"]=f"{body.question} → {body.choice or '跳过'}"
     trigger["undo"]="撤销刚才的换菜"
     text=text or trigger.get(body.action,"请根据照片安排一餐")
+    if body.action=="clarify" and state["questions"]:
+        state["messages"].append({"role":"user","content":text})
+        return v2_state.save(state,body.revision)
     policy=("你是灶边整餐助手。用户报食材或澄清时调用write_inventory，图片先识别。仅身份或过敏有歧义时追问，"
             "用户说一块、一把、一些，表示该食材可直接入菜；无需称重、换算或确认是否够。依照当前请求给compose_menu参数：people人数、staple主食、soup汤、dishes菜数。"
             "用户补充食材先写库存。选定餐单后的备料阶段仅更新库存与采购情况；用户明确要求重选餐单时再调用compose_menu。"
@@ -174,11 +233,14 @@ async def assistant_turn(state,text,*,body,report=None):
     pending=[]
     if body.image_id:
         pending=["recognize_ingredients","write_inventory"]
+    elif body.action=="clarify":
+        if not state["questions"]:
+            pending=(["generate_shopping_list","analyze_nutrition"] if supplementing else ["compose_menu"])
     elif body.action!="chat":
         pending=[{"confirm":"confirm_menu","ready":"confirm_ready","schedule":"generate_timeline","replace":"replace_dish","choose":"choose_dish","undo":"undo_swap","replan":"compose_menu"}[body.action]]
     for iteration in range(12):
         names=pending[:1] if pending else []
-        if not outputs and not pending:
+        if not outputs and not pending and body.action!="clarify":
             names=["write_inventory"]
             if not state["questions"]:
                 names.append("compose_menu")
@@ -191,8 +253,16 @@ async def assistant_turn(state,text,*,body,report=None):
             prompt=[*messages,{"role":"system","content":"当前餐单还未确定。此轮只介绍菜名、搭配和人数，或回答选菜。请勿列出缺少的食材、采购建议或营养，即使作为附注也留到用户选定餐单后。"}]
         elif not names and any(tool in outputs for tool in ("choose_dish","replace_dish","undo_swap")):
             prompt=[*messages,{"role":"system","content":"这是换菜交互。候选在原菜卡片下。请简述选择或实际变动。只有餐单已确定时才提采购和营养。"}]
-        reply=await client.chat(prompt,[schema(n,state) for n in names] or None)
-        calls=reply.get("tool_calls") or []
+        first=pending[0] if pending else None
+        if (body.image_id and first in ("recognize_ingredients","write_inventory")
+                or first=="compose_menu" and (body.action=="clarify" or body.image_id and not body.text.strip())):
+            reply=bound_call(first)
+        else:
+            reply=await client.chat(prompt,[schema(n,state) for n in names] or None)
+            if first=="compose_menu":
+                eligible=[call for call in reply.get("tool_calls") or [] if call["function"]["name"]==first]
+                reply={**reply,"tool_calls":eligible[:1]} if eligible else bound_call(first)
+        calls=(reply.get("tool_calls") or []) if names else []
         if not calls:
             content=reply.get("content")
             if pending or not isinstance(content,str) or not content.strip():
@@ -205,6 +275,7 @@ async def assistant_turn(state,text,*,body,report=None):
                     messages.extend([reply,{"role":"user","content":"按限制修正建议。"}])
                     continue
             state["messages"].extend([{"role":"user","content":text,"image":body.image_id},{"role":"assistant","content":content}])
+            state["question_options"]=question_options(state)
             return v2_state.save(state,body.revision)
         messages.append(reply)
         for index,call in enumerate(calls):
@@ -215,7 +286,15 @@ async def assistant_turn(state,text,*,body,report=None):
                 if name not in names or (pending and pending[0]!=name) or (not pending and outputs):
                     raise ValueError("当前阶段无法使用此工具")
                 # Bound tools read the request and session, never model-supplied payloads.
-                args=json.loads(fn["arguments"]) if name in ("compose_menu","replace_dish") else {}
+                args={}
+                if name in ("compose_menu","replace_dish"):
+                    try:
+                        args=json.loads(fn["arguments"])
+                    except (TypeError, ValueError):
+                        if name!="compose_menu":
+                            raise
+                    if not isinstance(args,dict):
+                        args={}
                 if report:
                     report("tool",id=event_id,name=name,status="running")
                 next_tools=[]
@@ -225,7 +304,10 @@ async def assistant_turn(state,text,*,body,report=None):
                     vision=outputs.get("recognize_ingredients",{})
                     previous={i["ingredient_id"]:i for i in state["items"]}
                     items={**previous, **{i["ingredient_id"]:i for i in vision.get("items",[])}}
-                    questions=list(dict.fromkeys(state["questions"]+vision.get("uncertain",[])))
+                    choices={entry["question"]:entry["options"] for entry in vision.get("choices",[])}
+                    state["question_options"]={**state.get("question_options",{}),**choices}
+                    questions=list(dict.fromkeys(state["questions"]+vision.get("uncertain",[])+list(choices)))
+                    state["extra_foods"]=list(dict.fromkeys(state["extra_foods"]+vision.get("extra_foods",[])))
                     if body.text:
                         change=await interpret(body.text,list(items.values()),state["extra_foods"],questions)
                         if change.intent=="inventory":
@@ -289,7 +371,7 @@ async def assistant_turn(state,text,*,body,report=None):
                     options=MenuOptions.model_validate((old or {}).get("options",state.get("prior_options",{})))
                     if body.action=="replan":
                         args["people"]=prefs.servings
-                    options=MenuOptions.model_validate({**options.model_dump(),**args})
+                    options=requested_menu_options(options,args)
                     output=make_menu(state["items"],prefs,options,(old or {}).get("version",0)+1,
                                      preferred=state.get("preferred_foods",[]))
                     state.update(swap_preview=None,undo_swap=None,menu=output,confirmed=False,ready=False,
@@ -339,6 +421,10 @@ async def assistant_turn(state,text,*,body,report=None):
                     pending.clear()
                     outputs[name]=output
             messages.append({"role":"tool","tool_call_id":call["id"],"content":json.dumps(output,ensure_ascii=False)})
+            if name=="write_inventory" and body.image_id and state["questions"] and not pending:
+                state["messages"].append({"role":"user","content":text,"image":body.image_id})
+                state["question_options"]=question_options(state)
+                return v2_state.save(state,body.revision)
     raise LLMError("助手未完成本轮操作，请重试")
 
 @router.post("/turn")

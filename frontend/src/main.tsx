@@ -20,7 +20,7 @@ const currentRun=(id:string)=>api<Run>('/v2/current?session_id='+encodeURICompon
 type Quantity={name:string;unit:string;amount:number};
 type Alternative={id:string;name:string;reason:string;minutes:number;added:Quantity[];saved:Quantity[];needs_shopping:boolean;equipment:string[]};
 type Preview={dish_id:string;options:Alternative[]};
-type Run={items:Ingredient[];extra_foods:string[];questions:string[];shopping?:Shopping|null;nutrition?:Nutrition|null;swap_preview?:Preview|null;undo_swap?:{menu:{dishes:Dish[]}}|null;session_id:string;revision:number;preferences_version:number;messages:Message[];confirmed?:boolean;ready:boolean;
+type Run={items:Ingredient[];extra_foods:string[];questions:string[];question_options?:Record<string,string[]>;shopping?:Shopping|null;nutrition?:Nutrition|null;swap_preview?:Preview|null;undo_swap?:{menu:{dishes:Dish[]}}|null;session_id:string;revision:number;preferences_version:number;messages:Message[];confirmed?:boolean;ready:boolean;
  menu:{version:number;people:number;dishes:Dish[]}|null;
  timeline:CookingTimeline|null;kitchen?:Kitchen|null};
 async function api<T>(path:string, body?:unknown, method?:string):Promise<T>{
@@ -198,6 +198,14 @@ function App(){
  function version(){
   return {session_id:run!.session_id,revision:run!.revision,preferences_version:run!.preferences_version};
  }
+ async function clarifyFood(question:string,choice:string|null){
+  if(!run||working)return;
+  await action(async()=>{
+   const next=await askAgent('/v2/turn',{...version(),action:'clarify',question,choice});
+   applyState(next);
+   if(!next.questions.length)setStageOverride(null);
+  });
+ }
  async function openAlternatives(dish:Dish){
   if(preview?.dish_id===dish.id){setPreview(null);return}
   await action(async()=>{
@@ -295,7 +303,18 @@ function App(){
       ][stage]}</p>
      </div>
      {needsClarification&&<section className="surface action-notice" role="status">
-      <h2>请确认这些食材</h2><ul>{run.questions.map(question=><li key={question}>{question}</li>)}</ul>
+      <h2>请确认这些食材</h2>
+      <ul className="ingredient-questions">{run.questions.map(question=>{
+       const options=run.question_options?.[question]??[];
+       return <li key={question}>
+        <p>{question}</p>
+        <div className="recipe-actions">
+         {options.map(option=><button type="button" key={option} disabled={busy} onClick={()=>clarifyFood(question,option)}>{option}</button>)}
+         {question!=='手边有哪些可以用的食材？'&&<button type="button" disabled={busy} onClick={()=>clarifyFood(question,null)}>跳过这项</button>}
+        </div>
+       </li>;
+      })}</ul>
+      <p className="hint">也可以在下方输入食材名称。</p>
      </section>}
      {notice&&<section className="surface action-notice" aria-label="本次结果"><Markdown remarkPlugins={[remarkGfm]} components={{img:()=>null}}>{notice}</Markdown></section>}
      {stage===0&&<>

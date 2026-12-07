@@ -278,3 +278,58 @@ def test_supplementing_a_confirmed_menu_keeps_dishes_and_refreshes_reports(tmp_p
         assert {item["ingredient_id"] for item in updated["shopping"]["buy"]} == {"egg"}
         assert updated["nutrition"] == nutrition
         assert not turn(updated["revision"], action="replan").json()["confirmed"]
+
+
+def test_photo_questions_are_selectable_and_resume_menu_planning(tmp_path, monkeypatch):
+    from app import v2
+    from app.main import app
+
+    monkeypatch.setattr(store, "DB", tmp_path / "clarify.db")
+    monkeypatch.setenv("REASONING_PROVIDER", "mock")
+    question = "手里拿的是哪种水果？"
+    legacy = "盒子里的饮料无法确认：是豆浆还是牛奶？"
+
+    async def recognize(image_id):
+        return {
+            "items": [{"ingredient_id": "egg", "amount": 2, "unit": "piece"}],
+            "extra_foods": ["草莓"],
+            "uncertain": [legacy],
+            "choices": [{"question": question, "options": ["橙子", "柠檬"]}],
+        }
+
+    async def finish(self, messages, tools=None):
+        assert tools is None
+        assert all(message.get("role") != "tool" or "error" not in message["content"]
+                   for message in messages)
+        return {"role": "assistant", "content": "整餐已搭配"}
+
+    monkeypatch.setattr(v2, "recognize_ingredients", recognize)
+    monkeypatch.setattr(v2.LLMClient, "chat", finish)
+    with TestClient(app) as client:
+        def turn(revision, **payload):
+            return client.post("/api/v2/turn", json={
+                "revision": revision, "preferences_version": 1, **payload,
+            })
+
+        result = turn(0, image_id="photo").json()
+        assert result["question_options"] == {legacy: ["豆浆", "牛奶"], question: ["橙子", "柠檬"]}
+        assert result["extra_foods"] == ["草莓"]
+        assert result["menu"] is None
+        assert turn(result["revision"], action="clarify", question=question, choice="鸡蛋").status_code == 422
+
+        picked = turn(result["revision"], action="clarify", question=question, choice="柠檬").json()
+        assert picked["questions"] == [legacy]
+        assert {"ingredient_id": "lemon", "amount": None, "unit": "piece"} in picked["items"]
+        final = turn(picked["revision"], action="clarify", question=legacy, choice=None).json()
+        assert final["questions"] == [] and final["question_options"] == {}
+        assert final["menu"] and not final["confirmed"]
+
+
+def test_menu_arguments_keep_valid_fields_when_model_sends_food_names():
+    from app.v2 import requested_menu_options
+
+    prior = MenuOptions(staple=False, soup=True, dishes=3)
+    result = requested_menu_options(prior, {
+        "people": "2", "staple": "米饭", "soup": "番茄蛋花汤", "dishes": "1",
+    })
+    assert result == MenuOptions(people=2, staple=False, soup=True, dishes=1)

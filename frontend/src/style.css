@@ -239,3 +239,7 @@ button.tutorial-button:hover { background: #d8e7d3; }
   object-fit: contain;
 }
 .ingredient-camera-frame + p { margin: 12px 0 0; }
+
+.ingredient-questions { list-style: none; padding: 0; margin: 0 0 12px; }
+.ingredient-questions li + li { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; }
+.ingredient-questions p { margin: 0 0 8px; }
