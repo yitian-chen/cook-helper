@@ -6,6 +6,7 @@
 // CONSTANTS - All tunable thresholds and configuration
 // ============================================================================
 export const CONSTANTS = {
+  TUTORIAL_DETECT_HZ: 12,               // Keep recipe playback responsive on shared hardware
   MAX_DETECT_HZ: 30,                    // Maximum hand detection frequency (Hz)
   PINCH_ENTER: 0.30,                    // Pinch enter threshold as ratio of palm size
   PINCH_EXIT: 0.42,                     // Pinch exit threshold (hysteresis, 0.30 * 1.40)
@@ -76,15 +77,7 @@ const STYLES = `
 :host([tutorial]) .controls,
 :host([tutorial]) .coach,
 :host([tutorial]) .enable-gate,
-:host([tutorial]) .hud-label { display: none !important; }
-:host([tutorial]) .hud {
-  width: clamp(68px, 20%, 130px);
-  height: auto;
-  aspect-ratio: 4 / 3;
-  border: 1px solid #accdb6;
-  border-radius: 10px;
-  pointer-events: none;
-}
+:host([tutorial]) .hud { display: none !important; }
 video {
   display: block;
   width: 100%;
@@ -966,10 +959,12 @@ class GestureVideoPlayer extends HTMLElement {
       await webcam.play();
       if (!current()) return false;
 
-      const hud = this._shadow.querySelector('.hud');
-      this._hudCanvas = hud.querySelector('canvas');
-      this._hudCtx = this._hudCanvas.getContext('2d');
-      hud.classList.add('active');
+      if (!this.hasAttribute('tutorial')) {
+        const hud = this._shadow.querySelector('.hud');
+        this._hudCanvas = hud.querySelector('canvas');
+        this._hudCtx = this._hudCanvas.getContext('2d');
+        hud.classList.add('active');
+      }
       if (gate) gate.classList.add('hidden');
 
       this._handLandmarker = model;
@@ -1022,6 +1017,8 @@ class GestureVideoPlayer extends HTMLElement {
   }
 
   _startDetection() {
+    const frequency = this.hasAttribute('tutorial') ? CONSTANTS.TUTORIAL_DETECT_HZ : CONSTANTS.MAX_DETECT_HZ;
+    const interval = 1000 / frequency;
     const detect = () => {
       if (!this._cameraActive || !this._webcamVideo) {
         this._rafId = null;
@@ -1031,7 +1028,7 @@ class GestureVideoPlayer extends HTMLElement {
       const now = performance.now();
       const elapsed = now - this._lastDetectTime;
 
-      if (elapsed >= (1000 / CONSTANTS.MAX_DETECT_HZ)) {
+      if (elapsed >= interval) {
         this._detectHands();
         this._lastDetectTime = now;
       }
@@ -1065,7 +1062,7 @@ class GestureVideoPlayer extends HTMLElement {
       );
 
       this._processResults(results);
-      this._renderHUD(results);
+      if (this._hudCtx) this._renderHUD(results);
 
     } catch (err) {
       console.error('Detection error:', err);
