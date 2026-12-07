@@ -21,6 +21,28 @@ const cameraErrors: Record<string, string> = {
   NotReadableError: '摄像头可能正被其他程序使用。',
 };
 
+let gestureModule: Promise<void> | undefined;
+
+function loadGesturePlayer() {
+  if (customElements.get('gesture-video-player')) return Promise.resolve();
+  if (!gestureModule) {
+    // Serve the player as a public asset so Vite leaves its relative model imports intact.
+    gestureModule = new Promise<void>((resolve, reject) => {
+      const script = document.createElement('script');
+      script.type = 'module';
+      script.src = '/gesture-player/gesture-video-player.js';
+      script.onload = () => resolve();
+      script.onerror = () => {
+        script.remove();
+        gestureModule = undefined;
+        reject(new Error('Could not load gesture player'));
+      };
+      document.head.append(script);
+    });
+  }
+  return gestureModule;
+}
+
 function formatTime(time: number) {
   const seconds = Math.floor(time);
   const minutes = Math.floor(seconds / 60);
@@ -97,8 +119,7 @@ export default function TutorialDialog({tutorial, onClose}: {
     const generation = ++request.current;
     setCamera('starting');
     try {
-      const moduleUrl = '/gesture-player/gesture-video-player.js';
-      await import(/* @vite-ignore */ moduleUrl);
+      await loadGesturePlayer();
       if (request.current !== generation) return;
       const enabled = await player.current?.enableCamera?.();
       if (request.current === generation) setCamera(enabled ? 'on' : 'off');
