@@ -1,5 +1,4 @@
 import {useEffect, useRef, useState} from 'react';
-import type {ChangeEvent} from 'react';
 import {recognizeVoice, type VoicePhase} from './voice-input';
 import './meal-input.css';
 
@@ -7,7 +6,8 @@ type MealInputProps = {
   draft: string;
   onDraft: (value: string) => void;
   file: File | null;
-  onFile: (file: File | null) => void;
+  onRemovePhoto: () => void;
+  onOpenCamera: () => void;
   onSend: () => void;
   busy: boolean;
   disabled: boolean;
@@ -24,18 +24,15 @@ const voiceStatus: Record<VoicePhase, string> = {
   transcribing: '正在转写录音…',
 };
 
-const supportedImages = 'image/jpeg,image/png,image/webp';
 const maxTextLength = 12000;
 
 export default function MealInput({
-  draft, onDraft, file, onFile, onSend, busy, disabled, placeholder, sessionId,
+  draft, onDraft, file, onRemovePhoto, onOpenCamera, onSend, busy, disabled, placeholder, sessionId,
 }: MealInputProps) {
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
   const [notice, setNotice] = useState('');
   const voiceAttempt = useRef<VoiceAttempt | null>(null);
   const latestDraft = useRef(draft);
-  const camera = useRef<HTMLInputElement>(null);
-  const picker = useRef<HTMLInputElement>(null);
   const blocked = busy || disabled;
   const canSend = !blocked && voicePhase === 'idle' && !!(draft.trim() || file);
 
@@ -55,18 +52,6 @@ export default function MealInput({
       attempt?.controller.abort();
     };
   }, [sessionId, blocked]);
-
-  function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
-    const selected = event.target.files?.[0];
-    event.target.value = '';
-    if (!selected || blocked) return;
-    if (selected.size > 8 * 1024 * 1024) {
-      setNotice('图片不得超过 8 MB，请换一张照片。');
-      return;
-    }
-    setNotice('');
-    onFile(selected);
-  }
 
   async function toggleVoice() {
     const active = voiceAttempt.current;
@@ -133,7 +118,7 @@ export default function MealInput({
   }}>
     {file && <div className="meal-input-attachment">
       <span title={file.name}>{file.name}</span>
-      <button type="button" aria-label="移除照片" disabled={blocked} onClick={() => onFile(null)}>×</button>
+      <button type="button" aria-label="移除照片" disabled={blocked} onClick={onRemovePhoto}>×</button>
     </div>}
     <textarea
       aria-label="补充食材或要求"
@@ -154,14 +139,9 @@ export default function MealInput({
         }
       }}
     />
-    <input ref={camera} hidden type="file" accept="image/*" capture="environment" onChange={choosePhoto}/>
-    <input ref={picker} hidden type="file" accept={supportedImages} onChange={choosePhoto}/>
     <div className="meal-input-controls">
-      <button className="meal-input-tool" type="button" disabled={blocked || voicePhase !== 'idle'} onClick={() => camera.current?.click()}>
+      <button className="meal-input-tool" type="button" disabled={blocked || voicePhase !== 'idle'} onClick={onOpenCamera}>
         <span className="meal-input-camera" aria-hidden="true"/>拍照
-      </button>
-      <button className="meal-input-tool" type="button" disabled={blocked || voicePhase !== 'idle'} onClick={() => picker.current?.click()}>
-        <span className="meal-input-image" aria-hidden="true"/>选照片
       </button>
       <button className="meal-input-tool" type="button" aria-label="语音输入" aria-pressed={voicePhase==='listening'}
         disabled={blocked} onClick={toggleVoice}>

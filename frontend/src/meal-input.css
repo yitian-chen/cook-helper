@@ -57,7 +57,7 @@
 .meal-input-controls .meal-input-send:hover:enabled { filter: brightness(1.1); }
 .meal-input-controls .meal-input-send:disabled { opacity: .6; }
 .meal-input-controls span { flex: none; }
-.meal-input-camera, .meal-input-image {
+.meal-input-camera {
   position: relative;
   width: 15px;
   height: 11px;
@@ -80,20 +80,6 @@
   inset: 1px 3px;
   border: 1.25px solid currentColor;
   border-radius: 50%;
-  content: '';
-}
-.meal-input-image {
-  overflow: hidden;
-  height: 13px;
-}
-.meal-input-image::after {
-  position: absolute;
-  top: 5px;
-  left: 4px;
-  width: 8px;
-  height: 8px;
-  border: 1.25px solid currentColor;
-  transform: rotate(45deg);
   content: '';
 }
 .meal-input-mic {

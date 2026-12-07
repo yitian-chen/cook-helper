@@ -4,6 +4,7 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CookingFlow, {type CookingTimeline} from './CookingFlow';
 import MealInput from './MealInput';
+import IngredientCamera from './IngredientCamera';
 import TutorialDialog, {type Tutorial} from './TutorialDialog';
 import MealReports, {type Nutrition,type Shopping} from './MealReports';
 import WorkspaceIcon from './WorkspaceIcon';
@@ -79,7 +80,7 @@ const kitchenLabels:Record<keyof Kitchen,string>={cooks:'下厨人数',burner:'�
 const initialKitchen:Kitchen={cooks:1,burner:1,wok:1,pot:1,steamer:0,rice_cooker:1,oven:0};
 
 const stages = [
- {title:'上传食材图片',hint:'也可用语音补充'},
+ {title:'拍摄食材',hint:'也可用语音补充'},
  {title:'选定菜谱',hint:'挑出想做的菜'},
  {title:'补充食材',hint:'核对采购与营养'},
  {title:'烹饪',hint:'跟着流程做'},
@@ -103,12 +104,13 @@ function App(){
  const [draft,setDraft]=useState('');
  const [stageOverride,setStageOverride]=useState<Stage|null>(null);
  const [notice,setNotice]=useState('');
+ const [cameraOpen,setCameraOpen]=useState(false);
  const [file,setFile]=useState<File|null>(null),[run,setRun]=useState<Run|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [preview,setPreview]=useState<Preview|null>(null),[swapRequest,setSwapRequest]=useState('');
  const panel=useRef<HTMLDivElement>(null);
  const [progress,setProgress]=useState<ToolProgress[]|null>(null);
- const dialog=useRef<HTMLDialogElement>(null),picker=useRef<HTMLInputElement>(null),main=useRef<HTMLElement>(null);
+ const dialog=useRef<HTMLDialogElement>(null),main=useRef<HTMLElement>(null);
  const kitchenDialog=useRef<HTMLDialogElement>(null);
  const [equipment,setEquipment]=useState<Kitchen>(initialKitchen);
  const [storedKitchen,setStoredKitchen]=useState<Kitchen|null>(null);
@@ -177,12 +179,12 @@ function App(){
  }
  const change=(patch:Partial<Pref>)=>{if(prefs)setPrefs({...prefs,...patch})};
  const toggle=(list:string[],value:string)=>list.includes(value)?list.filter(x=>x!==value):[...list,value];
- async function send(){
-  if(working||(!draft.trim()&&!file)||!saved)return;
+ async function send(photo:File|null=file){
+  if(working||(!draft.trim()&&!photo)||!saved)return;
   await action(async()=>{
    const content=draft.trim();
    let image_id:string|undefined;
-   if(file){const form=new FormData();form.append('file',file);image_id=(await api<{image_id:string}>('/images',form)).image_id}
+   if(photo){const form=new FormData();form.append('file',photo);image_id=(await api<{image_id:string}>('/images',form)).image_id}
    const next=await askAgent('/v2/turn',{revision:run?.revision??0,image_id,text:content,preferences_version:saved.version});
    setDraft('');setFile(null);setStageOverride(next.swap_preview?1:null);applyState(next);
    const inventoryChanged=JSON.stringify([next.items,next.extra_foods])!==JSON.stringify([run?.items,run?.extra_foods]);
@@ -300,10 +302,9 @@ function App(){
       <section className="upload-card surface">
        <div className="upload-info">
         <span className="feature-icon"><WorkspaceIcon name="photo"/></span>
-        <h2>上传食材图片</h2>
+        <h2>拍摄食材</h2>
         <p>把食材摆开，尽量拍清楚。想到漏掉的食材，可以一起补充。</p>
-        <input ref={picker} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{setFile(e.target.files?.[0]??null);e.target.value=''}}/>
-        <button className="primary" disabled={working||!run} onClick={()=>picker.current?.click()}>选择照片 <WorkspaceIcon name="arrow"/></button>
+        <button className="primary" disabled={working||!run} onClick={()=>setCameraOpen(true)}>打开摄像头 <WorkspaceIcon name="arrow"/></button>
        </div>
        <div className="upload-image"><img src="/ingredients-example.jpg" alt="番茄、鸡蛋和蔬菜分开摆放的示例"/><span>拍摄示例</span></div>
       </section>
@@ -376,11 +377,16 @@ function App(){
       <span>{toolLabels[tool.name]??tool.name}</span><small>{toolStatus[tool.status]}</small>
      </li>)}</ul>:<span className="tool-waiting">请稍候…</span>}
     </section>}
-    <MealInput draft={draft} onDraft={setDraft} file={file} onFile={setFile} onSend={send}
-     busy={busy} disabled={!run||!saved||!!openTutorial} sessionId={run?.session_id}
+    <MealInput draft={draft} onDraft={setDraft} file={file} onRemovePhoto={()=>setFile(null)} onOpenCamera={()=>setCameraOpen(true)} onSend={()=>send()}
+     busy={busy} disabled={!run||!saved||!!openTutorial||cameraOpen} sessionId={run?.session_id}
      placeholder={['输入手边的食材…','说说想换的菜或想吃什么…','补充刚买到的食材…','输入烹饪问题…'][stage]}/>
    </footer>
   </div>
+ {cameraOpen&&<IngredientCamera onClose={()=>setCameraOpen(false)} onPhoto={photo=>{
+  setCameraOpen(false);
+  setFile(photo);
+  void send(photo);
+ }}/>}
  {openTutorial&&<TutorialDialog key={openTutorial.src} tutorial={openTutorial} onClose={()=>setOpenTutorial(null)}/>}
  <dialog ref={kitchenDialog} aria-labelledby="kitchen-title"><div className="bar"><h2 id="kitchen-title">厨房配置</h2><button className="close" onClick={()=>kitchenDialog.current?.close()}>关闭</button></div>
  <p>填写可同时使用的数量，没有的设备填 0。配置将用于所有餐单。</p>

@@ -224,3 +224,18 @@ button.tutorial-button:hover { background: #d8e7d3; }
 .cooking-tutorials { display: grid; gap: 10px; padding: 15px 20px; margin-bottom: 15px; }
 .cooking-tutorials h2 { margin: 0; font-size: 16px; }
 .cooking-tutorials button { font-size: 13px; padding: 6px 10px; }
+
+.ingredient-camera { width: min(650px,95vw); }
+.ingredient-camera-frame {
+  aspect-ratio: 4 / 3;
+  max-height: 55dvh;
+  background: #19231d;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.ingredient-camera-frame video, .ingredient-camera-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ingredient-camera-frame + p { margin: 12px 0 0; }
