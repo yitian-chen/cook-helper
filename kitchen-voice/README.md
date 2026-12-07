@@ -4,19 +4,9 @@
 
 **调试先读：[树莓派硬件调试说明](docs/树莓派联合调试指南.md)。** 首轮用网页完成录音、播放和云端测试，再接实体按钮、真实Agent、视频与手势。默认Agent为mock，只模拟文字交接，不控制视频。
 
-## 在灶边工作台使用
+## 灶边工作台语音
 
-在 Cook Helper 仓库根目录安装开发和语音依赖。如果已有 `.venv`，直接执行安装命令即可。
-
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r backend/requirements.txt -r kitchen-voice/requirements.txt
-./scripts/dev.sh
-```
-
-把私密配置放在 `kitchen-voice/.env`，或在项目根目录的 `.env` 填写语音配置。系统环境和根目录配置优先。讯飞使用 `ASR_PROVIDER=xfyun` 与 `XFYUN_APP_ID`、`XFYUN_API_KEY`、`XFYUN_API_SECRET`。阿里云使用 `ASR_PROVIDER=aliyun` 与 `DASHSCOPE_API_KEY`、`DASHSCOPE_WORKSPACE`，地域可填写 `DASHSCOPE_REGION`。
-
-打开主应用后点击「语音」，允许浏览器访问麦克风。再次点击「停止」后，录音经所配置的服务转写，文字填进输入栏，可修改再发送。单段录音最多 20 秒。浏览器麦克风需要本机地址或 HTTPS。未配置云端识别时，支持语音识别的浏览器可继续使用自带的转写功能。
+工作台的语音输入和视频章节跳转调用浏览器自带的语音识别。点击工作台的「语音」并允许麦克风访问，识别结果会填入输入栏。以下安装和配置说明用于独立的语音模块。
 
 ## 文件存放
 

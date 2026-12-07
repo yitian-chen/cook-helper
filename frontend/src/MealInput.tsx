@@ -104,11 +104,6 @@ export default function MealInput({
           attempt.stop = stop;
           setVoicePhase('listening');
         },
-        () => {
-          if (voiceAttempt.current !== attempt) return;
-          attempt.stop = undefined;
-          setVoicePhase('transcribing');
-        },
       )).trim();
       if (voiceAttempt.current !== attempt) return;
       if (!text) {
