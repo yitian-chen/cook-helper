@@ -132,3 +132,26 @@ def test_upstream_failure_does_not_expose_error_or_keep_audio(client, monkeypatc
     assert "private-upstream-test-key" not in response.text
     assert len(submitted) == 1
     assert not submitted[0].exists()
+
+
+def test_local_audio_uses_only_local_model(client, tmp_path, monkeypatch):
+    model = tmp_path / "model"
+    monkeypatch.setenv("COOK_LOCAL_ASR_MODEL", str(model))
+    audio = pcm_wav()
+    files = {"file": ("microphone.wav", audio, "audio/wav")}
+    assert client.get("/api/voice/local").json() == {"configured": False}
+    assert client.post("/api/voice/local", files=files).status_code == 503
+
+    (model / "am").mkdir(parents=True)
+    (model / "am" / "final.mdl").touch()
+    monkeypatch.setattr(voice_input, "find_spec", lambda name: object())
+    assert client.get("/api/voice/local").json() == {"configured": True}
+
+    def recognize(content, path):
+        assert content == audio
+        assert path == model
+        return "下一步"
+
+    monkeypatch.setattr(voice_input, "local_recognize", recognize)
+    assert client.post("/api/voice/local", files=files).json() == {"text": "下一步"}
+    assert client.post("/api/voice/local", files={"file": ("bad.wav", b"broken")}).status_code == 422

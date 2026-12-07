@@ -154,7 +154,7 @@ export default function TutorialDialog({tutorial, onClose}: {
   function jumpByVoice(text: string) {
     if (!dialog.current?.open) return '';
     const command = text.normalize('NFKC').replace(/[\s\p{P}]/gu, '');
-    const match = /^(?:请|請)?(?:帮我|幫我)?(?:跳(?:转|轉)?到|回到|播放)?([上下])(?:一)?(?:步|章(?:节|節)?|[个個](?:章(?:节|節)?)?)(?:吧)?$/.exec(command);
+    const match = /^(?:请|請)?(?:帮我|幫我)?(?:跳(?:转|轉)?到|回到|播放)?([上下])(?:一)?(?:步|部|章(?:节|節)?|[个個](?:章(?:节|節)?)?)(?:吧)?$/.exec(command);
     if (!match) return '';
 
     const current = chapterAt(video.current?.currentTime ?? 0);

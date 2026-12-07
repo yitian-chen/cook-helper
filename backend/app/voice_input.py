@@ -1,13 +1,19 @@
 """Bridge browser microphone recordings to the shared kitchen-voice ASR."""
 import io
+import json
+import os
 import sys
 import wave
+from functools import lru_cache
+from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Lock
 
 from fastapi import APIRouter, HTTPException, UploadFile
 
 from .domain import ROOT
+from .store import RUNTIME
 
 # The standalone voice project also runs directly from its own directory.
 sys.path.insert(0, str(ROOT / "kitchen-voice"))
@@ -73,3 +79,54 @@ def transcribe_upload(file: UploadFile):
     if not text:
         raise HTTPException(422, "没有识别到语音，请重试")
     return {"text": text}
+
+
+def local_model_path():
+    return Path(os.getenv("COOK_LOCAL_ASR_MODEL") or RUNTIME / "models" / "vosk-model-small-cn-0.22").expanduser()
+
+
+@router.get("/local")
+def local_status():
+    return {"configured": (local_model_path() / "am" / "final.mdl").is_file() and find_spec("vosk") is not None}
+
+
+model_lock = Lock()
+
+
+@lru_cache(maxsize=1)
+def load_local_model(path):
+    from vosk import Model, SetLogLevel
+
+    SetLogLevel(-1)
+    return Model(str(path))
+
+
+def local_recognize(content: bytes, path: Path):
+    from vosk import KaldiRecognizer
+
+    with model_lock:
+        model = load_local_model(path)
+    with wave.open(io.BytesIO(content)) as audio:
+        if audio.getframerate() != 16000:
+            raise HTTPException(422, "本机语音识别需要 16 kHz 录音")
+        recognizer = KaldiRecognizer(model, 16000)
+        phrases = []
+        while pcm := audio.readframes(4000):
+            if recognizer.AcceptWaveform(pcm):
+                phrases.append(json.loads(recognizer.Result())["text"])
+        phrases.append(json.loads(recognizer.FinalResult())["text"])
+    return "".join("".join(phrases).split())
+
+
+@router.post("/local")
+def local_upload(file: UploadFile):
+    if not local_status()["configured"]:
+        raise HTTPException(503, "树莓派本机语音模型尚未安装")
+    content = file.file.read(MAX_BYTES + 1)
+    if len(content) > MAX_BYTES:
+        raise HTTPException(413, "录音文件过大，请分段输入")
+    validate_wav(content)
+    try:
+        return {"text": local_recognize(content, local_model_path())}
+    except (ImportError, OSError, RuntimeError) as error:
+        raise HTTPException(503, "本机语音模型暂不可用") from error
