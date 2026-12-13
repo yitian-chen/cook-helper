@@ -9,7 +9,8 @@ export function connectGpioButtons() {
   const source = new EventSource('/api/gpio/events');
   const cancelVoice = () => window.dispatchEvent(new CustomEvent(eventName, {detail:null}));
   source.onmessage = ({data}) => {
-    if (document.visibilityState !== 'visible') return;
+    // The desktop client and a development tab can share one GPIO stream.
+    if (document.hidden || !document.hasFocus()) return;
     const detail: ButtonEvent = JSON.parse(data);
     window.dispatchEvent(new CustomEvent(eventName, {detail}));
   };
@@ -18,9 +19,11 @@ export function connectGpioButtons() {
     if (document.hidden) cancelVoice();
   };
   document.addEventListener('visibilitychange', visibilityChanged);
+  window.addEventListener('blur', cancelVoice);
   return () => {
     source.close();
     document.removeEventListener('visibilitychange', visibilityChanged);
+    window.removeEventListener('blur', cancelVoice);
   };
 }
 

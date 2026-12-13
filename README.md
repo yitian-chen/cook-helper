@@ -1,6 +1,10 @@
 # 灶边 · Cook Helper
 
-Python 自建 Agent loop + React Web 厨房助手 v4。默认推理模型为 qwen3.8-flash，使用 OpenAI 格式的 chat completions 和原生工具调用。
+Python 自建 Agent loop + React 厨房助手 v5。默认推理模型为 qwen3.8-flash，使用 OpenAI 格式的 chat completions 和原生工具调用。
+
+## 树莓派桌面客户端
+
+构建前端后运行 `python3 desktop/launcher.py --install`，从应用菜单或桌面打开「灶边」。客户端会自动启动本地服务或复用已有服务。[安装和运行说明](desktop/README.md)
 
 ## 本地启动
 

@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {recognizeVoice, type VoicePhase} from './voice-input';
 import {useGpioButtons} from './gpio-buttons';
+import WorkspaceIcon from './WorkspaceIcon';
 import './meal-input.css';
 
 type MealInputProps = {
@@ -10,6 +11,7 @@ type MealInputProps = {
   onRemovePhoto: () => void;
   onOpenCamera: () => void;
   onSend: () => void;
+  onGuide: () => void;
   busy: boolean;
   disabled: boolean;
   placeholder: string;
@@ -28,7 +30,17 @@ const voiceStatus: Record<VoicePhase, string> = {
 const maxTextLength = 12000;
 
 export default function MealInput({
-  draft, onDraft, file, onRemovePhoto, onOpenCamera, onSend, busy, disabled, placeholder, sessionId,
+  draft,
+  onDraft,
+  file,
+  onRemovePhoto,
+  onOpenCamera,
+  onSend,
+  onGuide,
+  busy,
+  disabled,
+  placeholder,
+  sessionId,
 }: MealInputProps) {
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
   const [notice, setNotice] = useState('');
@@ -43,7 +55,7 @@ export default function MealInput({
 
   useEffect(() => {
     setNotice('');
-  }, [sessionId]);
+  }, [sessionId, blocked]);
 
   useEffect(() => {
     setVoicePhase('idle');
@@ -78,39 +90,41 @@ export default function MealInput({
     else void startVoice(false);
   }
 
-  useGpioButtons(event => {
+  useGpioButtons((event) => {
     const active = voiceAttempt.current;
     if (!event) {
       if (active?.hardware && voicePhase !== 'transcribing') endVoice(active, true);
       return;
     }
     if (event.action !== 'voice' || blocked) return;
-    if (event.pressed && !active) void startVoice(true);
+    if (event.pressed && !active && !document.querySelector('dialog[open]')) void startVoice(true);
     if (!event.pressed && active?.hardware && voicePhase !== 'transcribing') endVoice(active);
   });
 
   async function startVoice(hardware: boolean) {
-    const attempt: VoiceAttempt = {controller:new AbortController(), hardware};
+    const attempt: VoiceAttempt = {controller: new AbortController(), hardware};
     voiceAttempt.current = attempt;
     setVoicePhase('starting');
     setNotice('');
 
     try {
-      const text = (await recognizeVoice(
-        attempt.controller.signal,
-        stop => {
-          if (voiceAttempt.current !== attempt) return;
-          attempt.stop = stop;
-          setVoicePhase('listening');
-          if (attempt.hardware) setNotice('正在录音，松开实体按键后转写。');
-        },
-        () => {
-          if (voiceAttempt.current !== attempt) return;
-          attempt.stop = undefined;
-          setVoicePhase('transcribing');
-          setNotice('');
-        },
-      )).trim();
+      const text = (
+        await recognizeVoice(
+          attempt.controller.signal,
+          (stop) => {
+            if (voiceAttempt.current !== attempt) return;
+            attempt.stop = stop;
+            setVoicePhase('listening');
+            if (attempt.hardware) setNotice('正在录音，松开实体按键后转写。');
+          },
+          () => {
+            if (voiceAttempt.current !== attempt) return;
+            attempt.stop = undefined;
+            setVoicePhase('transcribing');
+            setNotice('');
+          }
+        )
+      ).trim();
       if (voiceAttempt.current !== attempt) return;
       if (!text) {
         setNotice('没有听清，可以再试一次。');
@@ -130,50 +144,92 @@ export default function MealInput({
     }
   }
 
-  return <form className="meal-input" aria-label="补充信息" onSubmit={event => {
-    event.preventDefault();
-    if (canSend) {
-      setNotice('');
-      onSend();
-    }
-  }}>
-    {file && <div className="meal-input-attachment">
-      <span title={file.name}>{file.name}</span>
-      <button type="button" aria-label="移除照片" disabled={blocked} onClick={onRemovePhoto}>×</button>
-    </div>}
-    <textarea
-      aria-label="补充食材或要求"
-      maxLength={maxTextLength}
-      placeholder={placeholder}
-      value={draft}
-      disabled={disabled}
-      rows={2}
-      onChange={event => {
-        latestDraft.current = event.target.value;
-        onDraft(event.target.value);
-      }}
-      onKeyDown={event => {
-        if (event.key === 'Enter' && !event.shiftKey
-            && !event.nativeEvent.isComposing && event.keyCode !== 229) {
-          event.preventDefault();
-          if (canSend) event.currentTarget.form?.requestSubmit();
+  return (
+    <form
+      className="meal-input"
+      aria-label="补充信息"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canSend) {
+          setNotice('');
+          onSend();
         }
       }}
-    />
-    <div className="meal-input-controls">
-      <button className="meal-input-tool" type="button" disabled={blocked || voicePhase !== 'idle'} onClick={onOpenCamera}>
-        <span className="meal-input-camera" aria-hidden="true"/>拍照
-      </button>
-      <button className="meal-input-tool" type="button" aria-label="语音输入" aria-pressed={voicePhase==='listening'}
-        disabled={blocked} onClick={toggleVoice}>
-        <span className="meal-input-mic" aria-hidden="true"/>{voicePhase==='idle' ? '语音' : voicePhase==='listening' ? '停止' : '取消'}
-      </button>
-      <button className="meal-input-send" type="submit" disabled={!canSend}>
-        {busy ? '处理中' : <>发送 <span aria-hidden="true">↑</span></>}
-      </button>
-    </div>
-    {(voicePhase !== 'idle' || notice) && <p className="meal-input-status" role="status">
-      {notice || voiceStatus[voicePhase]}
-    </p>}
-  </form>;
+    >
+      {file && (
+        <div className="meal-input-attachment">
+          <span title={file.name}>{file.name}</span>
+          <button type="button" aria-label="移除照片" disabled={blocked} onClick={onRemovePhoto}>
+            ×
+          </button>
+        </div>
+      )}
+      <div className="input-box">
+        <textarea
+          aria-label="补充食材或要求"
+          maxLength={maxTextLength}
+          placeholder={placeholder}
+          value={draft}
+          disabled={blocked}
+          rows={1}
+          onChange={(event) => {
+            latestDraft.current = event.target.value;
+            onDraft(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+              event.preventDefault();
+              if (canSend) event.currentTarget.form?.requestSubmit();
+            }
+          }}
+        />
+        <div className="meal-input-controls">
+          <button
+            className="meal-input-tool"
+            type="button"
+            aria-label="拍照"
+            title="拍照"
+            disabled={blocked || voicePhase !== 'idle'}
+            onClick={onOpenCamera}
+          >
+            <WorkspaceIcon name="camera" />
+          </button>
+          <button
+            className="meal-input-tool"
+            type="button"
+            aria-label="语音输入"
+            title="语音输入"
+            aria-pressed={voicePhase === 'listening'}
+            disabled={blocked}
+            onClick={toggleVoice}
+          >
+            <WorkspaceIcon name={voicePhase === 'idle' ? 'mic' : 'stop'} />
+          </button>
+          <button className="meal-input-send" type="submit" disabled={!canSend} aria-label="发送" title="发送">
+            <WorkspaceIcon name="send" />
+          </button>
+        </div>
+      </div>
+      <div className={voicePhase !== 'idle' || notice ? 'input-help has-status' : 'input-help'}>
+        {voicePhase !== 'idle' || notice ? (
+          <p className="meal-input-status" role="status">
+            {notice || voiceStatus[voicePhase]}
+          </p>
+        ) : (
+          <p>
+            按住{' '}
+            <kbd>
+              <WorkspaceIcon name="mic" />
+              语音键
+            </kbd>{' '}
+            说话，松开后转成文字
+          </p>
+        )}
+        <button type="button" onClick={onGuide}>
+          <WorkspaceIcon name="keyboard" />
+          按键指南
+        </button>
+      </div>
+    </form>
+  );
 }
