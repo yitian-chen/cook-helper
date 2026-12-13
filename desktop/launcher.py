@@ -112,8 +112,11 @@ def launch():
                 if backend.poll() is not None or time.monotonic() > deadline:
                     raise RuntimeError(f"灶边服务启动失败，请查看 {RUNTIME / 'backend.log'}。")
                 time.sleep(0.25)
+        # A Wayland session may have no X11 display, especially on Raspberry Pi OS.
+        platform = ["--ozone-platform=wayland"] if os.getenv("WAYLAND_DISPLAY") else []
         subprocess.run([
             chromium, f"--user-data-dir={RUNTIME / 'desktop-profile'}",
+            *platform,
             "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
             "--start-fullscreen", f"--app={URL}/?desktop=1",
         ], check=True)
