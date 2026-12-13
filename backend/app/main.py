@@ -12,13 +12,16 @@ from pydantic import Field
 from . import store
 from .domain import ROOT, INGREDIENTS, Preferences, Item, Strict, validate_items
 from .agent import execute
+from .gpio_buttons import gpio_lifespan, router as gpio_router
 
 @asynccontextmanager
 async def lifespan(app):
     store.recover()
-    yield
+    async with gpio_lifespan(app):
+        yield
 
 app = FastAPI(title="Cook Helper", lifespan=lifespan)
+app.include_router(gpio_router)
 from .meal import router as meal_router
 app.include_router(meal_router)
 from .v2 import router as v2_router

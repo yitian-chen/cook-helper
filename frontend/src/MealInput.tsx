@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {recognizeVoice, type VoicePhase} from './voice-input';
+import {useGpioButtons} from './gpio-buttons';
 import './meal-input.css';
 
 type MealInputProps = {
@@ -15,7 +16,7 @@ type MealInputProps = {
   sessionId?: string;
 };
 
-type VoiceAttempt = {controller: AbortController; stop?: () => void};
+type VoiceAttempt = {controller: AbortController; hardware: boolean; stop?: () => void};
 
 const voiceStatus: Record<VoicePhase, string> = {
   idle: '',
@@ -53,30 +54,43 @@ export default function MealInput({
     };
   }, [sessionId, blocked]);
 
-  async function toggleVoice() {
-    const active = voiceAttempt.current;
-    if (active) {
-      if (active.stop) {
-        const stop = active.stop;
-        active.stop = undefined;
-        setVoicePhase('transcribing');
-        try {
-          stop();
-        } catch {
-          voiceAttempt.current = null;
-          active.controller.abort();
-          setVoicePhase('idle');
-          setNotice('无法结束录音，请重试。');
-        }
-      } else {
-        voiceAttempt.current = null;
-        active.controller.abort();
-        setVoicePhase('idle');
+  function endVoice(active: VoiceAttempt, cancel = false) {
+    if (active.stop && !cancel) {
+      const stop = active.stop;
+      active.stop = undefined;
+      setVoicePhase('transcribing');
+      setNotice('');
+      try {
+        stop();
+        return;
+      } catch {
+        setNotice('无法结束录音，请重试。');
       }
+    }
+    voiceAttempt.current = null;
+    active.controller.abort();
+    setVoicePhase('idle');
+  }
+
+  function toggleVoice() {
+    const active = voiceAttempt.current;
+    if (active) endVoice(active);
+    else void startVoice(false);
+  }
+
+  useGpioButtons(event => {
+    const active = voiceAttempt.current;
+    if (!event) {
+      if (active?.hardware && voicePhase !== 'transcribing') endVoice(active, true);
       return;
     }
+    if (event.action !== 'voice' || blocked) return;
+    if (event.pressed && !active) void startVoice(true);
+    if (!event.pressed && active?.hardware && voicePhase !== 'transcribing') endVoice(active);
+  });
 
-    const attempt: VoiceAttempt = {controller:new AbortController()};
+  async function startVoice(hardware: boolean) {
+    const attempt: VoiceAttempt = {controller:new AbortController(), hardware};
     voiceAttempt.current = attempt;
     setVoicePhase('starting');
     setNotice('');
@@ -88,11 +102,13 @@ export default function MealInput({
           if (voiceAttempt.current !== attempt) return;
           attempt.stop = stop;
           setVoicePhase('listening');
+          if (attempt.hardware) setNotice('正在录音，松开实体按键后转写。');
         },
         () => {
           if (voiceAttempt.current !== attempt) return;
           attempt.stop = undefined;
           setVoicePhase('transcribing');
+          setNotice('');
         },
       )).trim();
       if (voiceAttempt.current !== attempt) return;

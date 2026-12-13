@@ -4,6 +4,7 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CookingFlow, {type CookingTimeline} from './CookingFlow';
 import MealInput from './MealInput';
+import {connectGpioButtons} from './gpio-buttons';
 import IngredientCamera from './IngredientCamera';
 import TutorialDialog, {type Tutorial} from './TutorialDialog';
 import MealReports, {type Nutrition,type Shopping} from './MealReports';
@@ -89,6 +90,7 @@ type Stage = 0|1|2|3;
 const stageFor=(run:Run|null):Stage=>
  run?.ready?3:run?.confirmed?2:run?.menu?1:0;
 function App(){
+ useEffect(connectGpioButtons, []);
  const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>localStorage.getItem('cook-helper.sidebar-collapsed')==='true');
  function toggleSidebar(){
   const collapsed=!sidebarCollapsed;

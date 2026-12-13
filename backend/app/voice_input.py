@@ -1,6 +1,7 @@
 """Bridge browser microphone recordings to the shared kitchen-voice ASR."""
 import io
 import json
+import logging
 import os
 import sys
 import wave
@@ -9,8 +10,10 @@ from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
+from time import perf_counter
+from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi import APIRouter, Header, HTTPException, UploadFile
 
 from .domain import ROOT
 from .store import RUNTIME
@@ -19,9 +22,11 @@ from .store import RUNTIME
 sys.path.insert(0, str(ROOT / "kitchen-voice"))
 from voice.providers import CloudServiceError, status as voice_status
 
+logger = logging.getLogger("uvicorn.error").getChild("chapter_voice")
 router = APIRouter(prefix="/api/voice")
 MAX_BYTES = 2 * 1024 * 1024
 MAX_SECONDS = 20
+CHAPTER_GRAMMAR = json.dumps(["上 一步", "下一步", "上 一 章", "下 一 章", "[unk]"], ensure_ascii=False)
 
 
 def transcribe(path: Path) -> str:
@@ -101,7 +106,7 @@ def load_local_model(path):
     return Model(str(path))
 
 
-def local_recognize(content: bytes, path: Path):
+def local_recognize(content: bytes, path: Path, chapter_commands: bool = False):
     from vosk import KaldiRecognizer
 
     with model_lock:
@@ -110,6 +115,8 @@ def local_recognize(content: bytes, path: Path):
         if audio.getframerate() != 16000:
             raise HTTPException(422, "本机语音识别需要 16 kHz 录音")
         recognizer = KaldiRecognizer(model, 16000)
+        if chapter_commands:
+            recognizer.SetGrammar(CHAPTER_GRAMMAR)
         phrases = []
         while pcm := audio.readframes(4000):
             if recognizer.AcceptWaveform(pcm):
@@ -119,14 +126,28 @@ def local_recognize(content: bytes, path: Path):
 
 
 @router.post("/local")
-def local_upload(file: UploadFile):
+def local_upload(
+    file: UploadFile, chapter_commands: bool = False, x_voice_segment: UUID | None = Header(default=None),
+):
     if not local_status()["configured"]:
         raise HTTPException(503, "树莓派本机语音模型尚未安装")
     content = file.file.read(MAX_BYTES + 1)
     if len(content) > MAX_BYTES:
         raise HTTPException(413, "录音文件过大，请分段输入")
-    validate_wav(content)
+    started = perf_counter()
     try:
-        return {"text": local_recognize(content, local_model_path())}
+        validate_wav(content)
+        text = local_recognize(content, local_model_path(), chapter_commands)
+    except HTTPException as error:
+        if chapter_commands:
+            logger.info("chapter_voice segment=%s bytes=%d status=%d detail=%s",
+                        x_voice_segment, len(content), error.status_code, error.detail)
+        raise
     except (ImportError, OSError, RuntimeError) as error:
+        if chapter_commands:
+            logger.exception("chapter_voice segment=%s recognizer_failed", x_voice_segment)
         raise HTTPException(503, "本机语音模型暂不可用") from error
+    if chapter_commands:
+        logger.info("chapter_voice segment=%s bytes=%d asr_ms=%.0f text=%r",
+                    x_voice_segment, len(content), (perf_counter() - started) * 1000, text)
+    return {"text": text}

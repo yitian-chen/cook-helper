@@ -51,7 +51,7 @@ async function configuredForDevice(signal: AbortSignal) {
   throw new Error('暂时无法检查本机语音服务，请重试或直接输入文字。');
 }
 
-function recognizeInBrowser(signal: AbortSignal, onListening: (stop: () => void) => void, ignoreSilence = false) {
+function recognizeInBrowser(signal: AbortSignal, onListening: (stop: () => void) => void) {
   if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
   const browser = window as SpeechWindow;
   const SpeechRecognition = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
@@ -84,10 +84,6 @@ function recognizeInBrowser(signal: AbortSignal, onListening: (stop: () => void)
     };
     recognition.onerror = ({error}) => {
       cleanup();
-      if (ignoreSilence && error === 'no-speech') {
-        resolve('');
-        return;
-      }
       reject(new Error(speechErrors[error] ?? '语音输入暂时不可用，可以直接输入文字。'));
     };
     recognition.onend = () => {
@@ -173,8 +169,11 @@ async function startRecording(signal: AbortSignal, recordingLimitMs: number) {
   return {stop,audio};
 }
 
-async function pcmWav(blob: Blob, ignoreSilence: boolean) {
-  if (!blob.size && ignoreSilence) return null;
+async function pcmWav(blob: Blob, ignoreSilence: boolean, segment?: string) {
+  if (!blob.size && ignoreSilence) {
+    console.debug('[视频语音]', {segment, event:'录音为空'});
+    return null;
+  }
   if (!blob.size) throw new Error('没有录到声音，请重试。');
 
   let audio: AudioBuffer;
@@ -206,13 +205,19 @@ async function pcmWav(blob: Blob, ignoreSilence: boolean) {
   view.setUint32(40, samples * 2, true);
 
   let peak = 0;
+  let energy = 0;
   for (let index = 0; index < samples; index++) {
     let sum = 0;
     for (const channel of channels) sum += channel[index];
     const amplitude = Math.max(-1, Math.min(1, sum / channels.length));
     peak = Math.max(peak, Math.abs(amplitude));
+    energy += amplitude * amplitude;
     view.setInt16(44 + index * 2, Math.round(amplitude * (amplitude < 0 ? 32768 : 32767)), true);
   }
+  if (segment) console.debug('[视频语音]', {
+    segment, event:'录音已解码', bytes:blob.size, durationMs:Math.round(samples / audio.sampleRate * 1000),
+    sampleRate:audio.sampleRate, peak, rms:Math.sqrt(energy / Math.max(1, samples)), skipped:peak < 0.005,
+  });
   return ignoreSilence && peak < 0.005 ? null : new Blob([wav], {type:'audio/wav'});
 }
 
@@ -226,44 +231,46 @@ export async function recognizeVoice(
     : recognizeInBrowser(signal, onListening);
 }
 
-export async function listenForVoiceCommands(signal: AbortSignal, onListening: () => void, onText: (text: string) => void) {
+export async function recognizeChapterCommand(
+  signal: AbortSignal, onListening: (stop: () => void) => void, onTranscribing: () => void,
+) {
   const local = await configuredForDevice(signal);
-  while (!signal.aborted) {
-    const text = local
-      ? await recognizeOnDevice(signal, onListening, () => {}, 4000, true)
-      : await recognizeInBrowser(signal, onListening, true);
-    if (signal.aborted) return;
-    if (text.trim()) onText(text);
-    // Back off if the recognizer ends immediately without hearing anything.
-    if (!text.trim()) await new Promise(resolve => setTimeout(resolve, 300));
-  }
+  checkCancelled(signal);
+  console.info('[视频语音]', {event:'按键录音', engine:local ? 'Vosk' : 'Web Speech'});
+  return local
+    ? recognizeOnDevice(signal, onListening, onTranscribing, maxSeconds * 1000, true)
+    : recognizeInBrowser(signal, onListening);
 }
 
 async function recognizeOnDevice(
   signal: AbortSignal, onListening: (stop: () => void) => void, onTranscribing: () => void,
-  recordingLimitMs: number, ignoreSilence = false,
+  recordingLimitMs: number, chapterCommands = false,
 ) {
+  const segment = chapterCommands ? crypto.randomUUID() : undefined;
   const {stop,audio} = await startRecording(signal, recordingLimitMs);
   onListening(stop);
   const recording = await audio;
   checkCancelled(signal);
   onTranscribing();
 
-  const file = await pcmWav(recording, ignoreSilence);
+  const file = await pcmWav(recording, chapterCommands, segment);
   checkCancelled(signal);
   if (!file) return '';
   const body = new FormData();
   body.append('file', file, 'speech.wav');
   let response: Response;
   try {
-    response = await fetch('/api/voice/local', {method:'POST', body, signal});
+    const endpoint = chapterCommands ? '/api/voice/local?chapter_commands=true' : '/api/voice/local';
+    const headers = segment ? {'X-Voice-Segment':segment} : undefined;
+    response = await fetch(endpoint, {method:'POST', body, signal, headers});
   } catch {
     checkCancelled(signal);
     throw new Error('本机语音服务暂时无法连接，请重试或直接输入文字。');
   }
-  if (ignoreSilence && response.status === 422) return '';
   const data = await response.json().catch(() => null);
   const text: unknown = data?.text;
+  if (segment) console.debug('[视频语音]', {segment, event:'识别响应', status:response.status, text, detail:data?.detail});
+  if (chapterCommands && response.status === 422) return '';
   if (!response.ok || typeof text !== 'string') {
     throw new Error(typeof data?.detail === 'string' ? data.detail : '语音转写失败，请重试或直接输入文字。');
   }

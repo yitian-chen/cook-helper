@@ -147,9 +147,10 @@ def test_local_audio_uses_only_local_model(client, tmp_path, monkeypatch):
     monkeypatch.setattr(voice_input, "find_spec", lambda name: object())
     assert client.get("/api/voice/local").json() == {"configured": True}
 
-    def recognize(content, path):
+    def recognize(content, path, chapter_commands=False):
         assert content == audio
         assert path == model
+        assert chapter_commands is False
         return "下一步"
 
     monkeypatch.setattr(voice_input, "local_recognize", recognize)

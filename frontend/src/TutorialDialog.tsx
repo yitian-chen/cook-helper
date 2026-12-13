@@ -1,4 +1,5 @@
 import {createElement, useEffect, useId, useRef, useState} from 'react';
+import {useGpioButtons} from './gpio-buttons';
 import TutorialVoiceControl from './TutorialVoiceControl';
 import './tutorial-dialog.css';
 
@@ -96,6 +97,23 @@ export default function TutorialDialog({tutorial, onClose}: {
     };
   }, []);
 
+  useGpioButtons(event => {
+    const media = video.current;
+    if (!event?.pressed || event.action === 'voice' || !dialog.current?.open || !media) return;
+    if (event.action === 'play_pause') {
+      if (media.paused) {
+        void media.play().catch(() => {
+          setCameraError('浏览器暂未允许实体按钮播放，请先点击视频的播放按钮。');
+        });
+      } else {
+        media.pause();
+      }
+    } else if (Number.isFinite(media.duration)) {
+      const delta = event.action === 'forward' ? 15 : -15;
+      media.currentTime = Math.min(media.duration, Math.max(0, media.currentTime + delta));
+    }
+  });
+
   function closeTutorial() {
     request.current += 1;
     player.current?.disableCamera?.();
@@ -158,11 +176,14 @@ export default function TutorialDialog({tutorial, onClose}: {
   function jumpByVoice(text: string) {
     if (!dialog.current?.open) return '';
     const command = text.normalize('NFKC').replace(/[\s\p{P}]/gu, '');
-    const match = /^(?:请|請)?(?:帮我|幫我)?(?:跳(?:转|轉)?到|回到|播放)?([上下])(?:一)?(?:步|部|章(?:节|節)?|[个個](?:章(?:节|節)?)?)(?:吧)?$/.exec(command);
-    if (!match) return '';
+    // One recording can contain several attempts. Apply the latest complete command once.
+    const matches = command.matchAll(/([上下])(?:一)?(?:步|部|章(?:节|節)?|[个個](?:章(?:节|節)?)?)/gu);
+    let direction: string | undefined;
+    for (const match of matches) direction = match[1];
+    if (!direction) return '';
 
     const current = chapterAt(video.current?.currentTime ?? 0);
-    const target = current + (match[1] === '上' ? -1 : 1);
+    const target = current + (direction === '上' ? -1 : 1);
     if (target < 0) return '已经是最前面的章节。';
     if (target >= tutorial.chapters.length) return '已经是最后一个章节。';
     return seekChapter(target) ? '已跳到「' + tutorial.chapters[target].title + '」。' : '请等视频加载后重试。';
