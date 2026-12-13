@@ -1,3 +1,4 @@
+import {useEffect, useRef, useState} from 'react';
 import './cooking-flow.css';
 
 type Task = {
@@ -60,9 +61,11 @@ function makeTimeScale(stages: Stage[], duration: number) {
  for (let i = 1; i < times.length; i++) {
   const before = times[i - 1];
   const minute = times[i];
-  let position = x.get(before)! + Math.min(72, (minute - before) * 5);
+  let position = x.get(before)! + Math.min(180, (minute - before) * 6);
   for (const stage of endings.get(minute) ?? []) {
-   position = Math.max(position, x.get(stage.start)! + 124);
+   // Aim for two lines of Chinese text. Longer labels expand the lane vertically.
+   const minimum = Math.max(144, Math.min(256, Math.ceil(stageLabel(stage).length / 2) * 18 + 36));
+   position = Math.max(position, x.get(stage.start)! + minimum);
   }
   x.set(minute, position);
  }
@@ -73,21 +76,71 @@ function stageLabel(stage: Stage) {
  return stage.tasks.map(task => task.action.split(/[，,；;]/, 1)[0]).join('、');
 }
 
+function TimelineScrollButtons({scroller}: {scroller: React.RefObject<HTMLDivElement | null>}) {
+ const [canGoBack, setCanGoBack] = useState(false);
+ const [canGoForward, setCanGoForward] = useState(false);
+
+ useEffect(() => {
+  const view = scroller.current;
+  if (!view) return;
+  const update = () => {
+   setCanGoBack(view.scrollLeft > 1);
+   setCanGoForward(view.scrollLeft + view.clientWidth < view.scrollWidth - 1);
+  };
+  const observer = new ResizeObserver(update);
+  observer.observe(view);
+  if (view.firstElementChild) observer.observe(view.firstElementChild);
+  view.addEventListener('scroll', update);
+  return () => {
+   view.removeEventListener('scroll', update);
+   observer.disconnect();
+  };
+ }, [scroller]);
+
+ function scroll(direction: number) {
+  const view = scroller.current;
+  if (view) view.scrollBy({left:direction * view.clientWidth * 0.6, behavior:'smooth'});
+ }
+
+ if (!canGoBack && !canGoForward) return null;
+ return <div className="flow-scroll-buttons">
+  <button type="button" aria-label="查看更早的步骤" disabled={!canGoBack} onClick={() => scroll(-1)}>
+   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+   </svg>
+  </button>
+  <button type="button" aria-label="查看后面的步骤" disabled={!canGoForward} onClick={() => scroll(1)}>
+   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M9 5l7 7-7 7" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+   </svg>
+  </button>
+ </div>;
+}
+
 export default function CookingFlow({timeline, busy, onMark}: {
  timeline: CookingTimeline;
  busy: boolean;
  onMark: (stepIds: string[], done: boolean) => void;
 }) {
+ const scroller = useRef<HTMLDivElement>(null);
  const rows = makeDishRows(timeline.steps);
  const stages = rows.flatMap(row => row.tracks.flat());
  const x = makeTimeScale(stages, timeline.minutes);
  const chartWidth = x.get(timeline.minutes)!;
+ const columns = new Map<number, number>();
+ const intervals: string[] = [];
+ let previous = 0;
+ for (const [minute, position] of x) {
+  columns.set(minute, columns.size + 1);
+  if (position > previous) intervals.push(`minmax(0,${position - previous}fr)`);
+  previous = position;
+ }
  const done = new Set(timeline.done);
  const completedCount = stages.filter(stage => stage.tasks.every(task => done.has(task.id))).length;
 
  const ticks = [[0, 0]];
  for (const [minute, position] of x) {
-  if (position - ticks.at(-1)![1] >= 60 && chartWidth - position >= 72) ticks.push([minute, position]);
+  if (position - ticks.at(-1)![1] >= 76 && chartWidth - position >= 88) ticks.push([minute, position]);
  }
  if (timeline.minutes > 0) ticks.push([timeline.minutes, chartWidth]);
 
@@ -95,19 +148,25 @@ export default function CookingFlow({timeline, busy, onMark}: {
   return (position / Math.max(chartWidth, 1)) * 100 + '%';
  }
 
- return <section className="cooking-flow" aria-labelledby="flow-title">
+ return <section className="cooking-flow" aria-label="烹饪时间线">
   <div className="cooking-flow-head">
-   <h2 id="flow-title">烹饪流程</h2>
-   <span>约 {timeline.minutes} 分钟上桌</span>
+   <h2>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+     strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+     <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+    </svg>
+    约 {timeline.minutes} 分钟上桌
+   </h2>
+   <div className="flow-total" aria-live="polite">
+    <progress aria-label="烹饪进度" value={completedCount} max={stages.length || 1}/>
+    <span>已完成 {completedCount}/{stages.length}</span>
+   </div>
+   <TimelineScrollButtons scroller={scroller}/>
   </div>
-  <div className="cooking-flow-meta">
-   <p>时间重叠的操作可并行。点一下方块标记完成，再点撤销。</p>
-   <span><i className="flow-dot"/> 动手 <i className="flow-dot waiting"/> 等待</span>
-  </div>
-  <div className="flow-scroll" tabIndex={0} role="region" aria-label="可横向滚动的烹饪流程">
+  <div ref={scroller} className="flow-scroll" tabIndex={0} role="region" aria-label="可横向滚动的烹饪流程">
    <div className="flow-chart" style={{minWidth:'calc(var(--flow-label-width) + ' + chartWidth + 'px)'}}>
     <div className="flow-row flow-header" aria-hidden="true">
-     <span className="flow-label">菜谱</span>
+     <span className="flow-label">菜品</span>
      <div className="flow-axis">
       {ticks.map(([minute, position]) => <span key={minute} style={{left:offset(position)}}>{minute} 分</span>)}
      </div>
@@ -118,7 +177,7 @@ export default function CookingFlow({timeline, busy, onMark}: {
       <div className="flow-guides" aria-hidden="true">
        {ticks.slice(1,-1).map(([minute, position]) => <span key={minute} style={{left:offset(position)}}/>)}
       </div>
-      {tracks.map((track,index) => <div className="flow-track" key={index}>
+      {tracks.map((track,index) => <div className="flow-track" key={index} style={{gridTemplateColumns:intervals.join(' ')}}>
        {track.map(stage => {
         const {tasks, start, end, waiting} = stage;
         const id = tasks[0].id;
@@ -129,9 +188,15 @@ export default function CookingFlow({timeline, busy, onMark}: {
          aria-pressed={complete}
          disabled={busy}
          onClick={() => onMark(tasks.map(task => task.id), !complete)}
-         style={{left:'calc(' + offset(x.get(start)!) + ' + 3px)',width:'calc(' + offset(x.get(end)! - x.get(start)!) + ' - 6px)'}}>
+         style={{gridColumn:`${columns.get(start)} / ${columns.get(end)}`}}>
          <span className="flow-node-name">{stageLabel(stage)}</span>
-         <span className="flow-node-time">{start}–{end} 分{complete && ' · ✓'}</span>
+         <span className="flow-node-time">
+          {complete && <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+           <circle cx="10" cy="10" r="10" fill="currentColor"/>
+           <path d="m5.5 10 3 3 6-6" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>}
+          {start}–{end} 分
+         </span>
         </button>;
        })}
       </div>)}
@@ -139,9 +204,9 @@ export default function CookingFlow({timeline, busy, onMark}: {
     </div>)}
    </div>
   </div>
-  <div className="flow-total" aria-live="polite">
-   <progress aria-label="烹饪进度" value={completedCount} max={stages.length || 1}/>
-   <span>已完成 {completedCount}/{stages.length} 项</span>
+  <div className="cooking-flow-meta">
+   <p>点一下完成，再点撤销</p>
+   <span><i className="flow-dot"/>动手<i className="flow-dot waiting"/>等待</span>
   </div>
  </section>;
 }

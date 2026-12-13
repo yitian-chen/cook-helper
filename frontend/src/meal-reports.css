@@ -1,0 +1,116 @@
+.meal-reports {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(14px, 2vw, 24px);
+  color: var(--ink);
+}
+
+.meal-reports section {
+  padding: clamp(18px, 2.2vw, 28px);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: #fff;
+}
+.meal-reports h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  font-size: clamp(21px, 2.4vw, 26px);
+}
+.meal-reports h2 svg { color: var(--red); }
+.meal-reports h2 span,
+.meal-reports p {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.meal-reports h2 span { margin-left: auto; }
+.purchase-report ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr));
+  gap: 0 14px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.purchase-report li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  font-size: 1.12rem;
+  font-weight: 650;
+}
+.purchase-report li::before {
+  content: '';
+  flex: 0 0 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--yellow);
+}
+.purchase-report .purchase-ready {
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  font-size: 1.1rem;
+  color: var(--ink);
+}
+
+.nutrition-report dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 0;
+  margin: 0;
+}
+.nutrition-report dl > div:not(:first-child) { text-align: center; }
+.nutrition-report dl > div:nth-child(n+3) { border-left: 1px solid var(--border); }
+.nutrition-report dt { color: var(--muted); font-weight: 550; }
+.nutrition-report dd {
+  margin: 4px 0 0;
+  font-size: clamp(25px, 3vw, 36px);
+  line-height: 1.2;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.nutrition-report dd small { font-size: 17px; font-weight: 500; }
+.nutrition-report dl > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 12px 18px;
+  border-radius: 15px;
+  background: #fff1bf;
+  grid-column: 1 / -1;
+}
+.nutrition-report dl > div:first-child dt { color: var(--ink); font-weight: 700; }
+.nutrition-report dl > div:first-child dd {
+  margin: 0;
+  font-size: clamp(30px, 3.6vw, 40px);
+}
+.nutrition-report .nutrition-missing {
+  margin-top: 14px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .meal-reports { grid-template-columns: minmax(0, 1fr); }
+  .meal-reports section { padding: 16px; border-radius: 16px; }
+  .meal-reports h2 { margin-bottom: 12px; }
+  .nutrition-report dd small { font-size: 15px; }
+}
+
+@media (min-width: 721px) and (max-height: 620px) {
+  .meal-reports section { padding: 13px 18px; border-radius: 16px; }
+  .meal-reports h2 { margin-bottom: 10px; font-size: 20px; }
+  .purchase-report li { min-height: 46px; padding: 6px 0; }
+  .nutrition-report dl { row-gap: 8px; }
+  .nutrition-report dl > div:first-child { padding: 6px 14px; border-radius: 10px; }
+  .nutrition-report dd { margin-top: 0; font-size: 24px; }
+  .nutrition-report .nutrition-missing { margin-top: 6px; font-size: 15px; }
+}
