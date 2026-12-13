@@ -8,6 +8,10 @@
 export const CONSTANTS = {
   TUTORIAL_DETECT_HZ: 12,               // Keep recipe playback responsive on shared hardware
   MAX_DETECT_HZ: 30,                    // Maximum hand detection frequency (Hz)
+  TUTORIAL_PINCH_ENTER: 0.40,
+  TUTORIAL_PINCH_EXIT: 0.55,
+  TUTORIAL_DRAG_THRESHOLD: 0.02,
+  TUTORIAL_SEEK_INTERVAL_MS: 250,
   PINCH_ENTER: 0.30,                    // Pinch enter threshold as ratio of palm size
   PINCH_EXIT: 0.42,                     // Pinch exit threshold (hysteresis, 0.30 * 1.40)
   EMA_ALPHA: 0.35,                      // Exponential moving average for pinch midpoint
@@ -466,6 +470,8 @@ class GestureVideoPlayer extends HTMLElement {
     this._cameraRequest = null;
     this._lifecycle = null;
     this._pinchStartTime = 0;
+    this._tutorialSeekTarget = null;
+    this._tutorialLastSeekTime = 0;
     this._tutorialPose = null;
     this._mediaStream = null;
     this._webcamVideo = null;
@@ -1077,6 +1083,7 @@ class GestureVideoPlayer extends HTMLElement {
       const timeSinceHand = now - this._lastHandTime;
       if (timeSinceHand > CONSTANTS.NO_HAND_PINCH_EXIT_MS) {
         if (this._isPinching) {
+          if (this.hasAttribute('tutorial')) this._endTutorialSeek();
           this._isPinching = false;
           this._pinchExitTime = now;
         }
@@ -1128,25 +1135,28 @@ class GestureVideoPlayer extends HTMLElement {
       const pinkyExtended = fingers[4];
       const safeModePinchOK = middleExtended && ringExtended && pinkyExtended;
 
-      // Pinch hysteresis
-      let shouldEnterPinch = false;
-      let shouldExitPinch = false;
-
-      if (!this._isPinching) {
-        // Enter: pinch AND safe mode OK (prevents fist-as-volume-down)
-        shouldEnterPinch = pinchDist < (CONSTANTS.PINCH_ENTER * palmSize) && safeModePinchOK;
-      } else {
-        // Exit: distance exceeds exit threshold
-        shouldExitPinch = pinchDist > (CONSTANTS.PINCH_EXIT * palmSize) || (tutorial && !safeModePinchOK);
-      }
+      // Check the shape of a finger relative to its joints. Unlike screen Y,
+      // this still works when a user turns their wrist while dragging.
+      const canPinch = tutorial
+        ? [9,13,17].some(start => this._isFingerStraight(landmarks, start))
+        : safeModePinchOK;
+      const enterThreshold = tutorial ? CONSTANTS.TUTORIAL_PINCH_ENTER : CONSTANTS.PINCH_ENTER;
+      const exitThreshold = tutorial ? CONSTANTS.TUTORIAL_PINCH_EXIT : CONSTANTS.PINCH_EXIT;
+      const shouldEnterPinch = !this._isPinching && canPinch && pinchDist < enterThreshold * palmSize;
+      const shouldExitPinch = this._isPinching && pinchDist > exitThreshold * palmSize;
+      const controlX = tutorial ? 1 - (thumb.x + index.x) / 2 : index.x;
+      const controlY = tutorial ? 1 - (thumb.y + index.y) / 2 : 1 - index.y;
 
       if (shouldEnterPinch) {
         // Pinch start - record baseline
         this._isPinching = true;
-        const controlX = tutorial ? 1 - index.x : index.x;
-        const controlY = 1 - index.y; // Invert Y: hand up = higher value = louder
         this._pinchBaselineX = controlX;
         this._pinchStartTime = this._video?.currentTime ?? 0;
+        if (tutorial) {
+          this._tutorialSeekTarget = null;
+          this._tutorialLastSeekTime = 0;
+          this._reportTutorialSeek(this._pinchStartTime);
+        }
         this._tutorialPose = null;
         this._pinchBaselineY = controlY;
         this._pinchDominantAxis = null;
@@ -1158,6 +1168,7 @@ class GestureVideoPlayer extends HTMLElement {
         this._flickStartTime = null;
       } else if (shouldExitPinch) {
         // Pinch ended
+        if (tutorial) this._endTutorialSeek();
         this._isPinching = false;
         this._pinchExitTime = now;
         this._pinchDominantAxis = null;
@@ -1167,9 +1178,6 @@ class GestureVideoPlayer extends HTMLElement {
         this._pinchMidpointY = null;
       } else if (this._isPinching) {
         // Continue pinch - smooth midpoint with EMA
-        const controlX = tutorial ? 1 - index.x : index.x;
-        const controlY = 1 - index.y;
-
         this._pinchMidpointX = CONSTANTS.EMA_ALPHA * controlX + (1 - CONSTANTS.EMA_ALPHA) * this._pinchMidpointX;
         this._pinchMidpointY = CONSTANTS.EMA_ALPHA * controlY + (1 - CONSTANTS.EMA_ALPHA) * this._pinchMidpointY;
 
@@ -1230,8 +1238,52 @@ class GestureVideoPlayer extends HTMLElement {
     }
   }
 
+  _isFingerStraight(landmarks, start) {
+    const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const [base, joint, knuckle, tip] = landmarks.slice(start, start + 4);
+    const length = distance(base, joint) + distance(joint, knuckle) + distance(knuckle, tip);
+    return length > 0 && distance(base, tip) >= length * 0.82;
+  }
+
+  _reportTutorialSeek(time) {
+    this.dispatchEvent(new CustomEvent('gep-scrub', {composed:true, detail:{time}}));
+  }
+
+  _endTutorialSeek() {
+    if (this._tutorialSeekTarget !== null && this._video &&
+        Math.abs(this._video.currentTime - this._tutorialSeekTarget) >= 0.25) {
+      this._video.currentTime = this._tutorialSeekTarget;
+    }
+    this._tutorialSeekTarget = null;
+    this._reportTutorialSeek(null);
+  }
+
+  _seekTutorial(x, y) {
+    if (!Number.isFinite(this._video.duration)) return;
+    const delta = x - this._pinchBaselineX;
+    if (!this._pinchDominantAxis) {
+      if (Math.abs(delta) < CONSTANTS.TUTORIAL_DRAG_THRESHOLD ||
+          Math.abs(delta) < Math.abs(y - this._pinchBaselineY) / 2) return;
+      this._pinchDominantAxis = 'horizontal';
+    }
+    const target = this._pinchStartTime + delta * Math.min(this._video.duration, 300);
+    this._tutorialSeekTarget = Math.max(0, Math.min(this._video.duration, target));
+    this._reportTutorialSeek(this._tutorialSeekTarget);
+
+    const now = performance.now();
+    if (!this._video.seeking && now - this._tutorialLastSeekTime >= CONSTANTS.TUTORIAL_SEEK_INTERVAL_MS &&
+        Math.abs(this._video.currentTime - this._tutorialSeekTarget) >= 0.25) {
+      this._video.currentTime = this._tutorialSeekTarget;
+      this._tutorialLastSeekTime = now;
+    }
+  }
+
   _handleAxisPinch(x, y) {
     if (!this._video) return;
+    if (this.hasAttribute('tutorial')) {
+      this._seekTutorial(x, y);
+      return;
+    }
 
     // Calculate deltas from baseline
     const deltaX = Math.abs(x - this._pinchBaselineX);
@@ -1246,16 +1298,6 @@ class GestureVideoPlayer extends HTMLElement {
         // Still within deadzone, no control yet
         return;
       }
-    }
-
-    // Apply control based on locked axis
-    if (this.hasAttribute('tutorial')) {
-      if (this._pinchDominantAxis !== 'horizontal' || !Number.isFinite(this._video.duration)) return;
-      const delta = x - this._pinchBaselineX;
-      if (Math.abs(delta) < CONSTANTS.SEEK_DEADZONE) return;
-      const target = this._pinchStartTime + delta * Math.min(this._video.duration, 300);
-      this._video.currentTime = Math.max(0, Math.min(this._video.duration, target));
-      return;
     }
 
     if (this._pinchDominantAxis === 'horizontal') {

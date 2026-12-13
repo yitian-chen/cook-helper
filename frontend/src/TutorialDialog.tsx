@@ -60,6 +60,7 @@ export default function TutorialDialog({tutorial, onClose}: {
   const video = useRef<HTMLVideoElement>(null);
   const request = useRef(0);
   const [camera, setCamera] = useState<'off' | 'starting' | 'on'>('off');
+  const [scrubTime, setScrubTime] = useState<number|null>(null);
   const [cameraError, setCameraError] = useState('');
   const [videoError, setVideoError] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -79,14 +80,17 @@ export default function TutorialDialog({tutorial, onClose}: {
         setCameraError(cameraErrors[error.name ?? ''] ?? '手势暂时无法启动，可以继续使用播放控件。');
       }
     }
-    const onCameraOff = () => setCamera('off');
+    const onCameraOff = () => {setCamera('off'); setScrubTime(null);};
+    const onScrub = (event: Event) => setScrubTime((event as CustomEvent<{time:number|null}>).detail.time);
     element?.addEventListener('gep-error', onGestureError);
     element?.addEventListener('gep-camera-off', onCameraOff);
+    element?.addEventListener('gep-scrub', onScrub);
     void startCamera();
     return () => {
       request.current += 1;
       element?.removeEventListener('gep-error', onGestureError);
       element?.removeEventListener('gep-camera-off', onCameraOff);
+      element?.removeEventListener('gep-scrub', onScrub);
       element?.disableCamera?.();
       if (media && !media.paused) media.pause();
     };
@@ -184,9 +188,9 @@ export default function TutorialDialog({tutorial, onClose}: {
           <button type="button" aria-pressed={camera === 'on'} onClick={toggleCamera}>
             {camera === 'off' ? '开启手势' : camera === 'on' ? '关闭手势' : '取消开启'}
           </button>
-          <span role="status">{camera === 'starting' ? '正在启动摄像头…' : camera === 'on' ? '手势已开启' : '摄像头未开启'}</span>
+          <span role="status">{camera === 'starting' ? '正在启动摄像头…' : camera === 'on' ? (scrubTime===null?'手势已开启':'捏合拖动 · '+formatTime(scrubTime)) : '摄像头未开启'}</span>
         </div>
-        <p className="tutorial-gestures">张开手掌继续，握拳暂停。拇指与食指捏合，其他三指伸直，左右移动可拖动进度。</p>
+        <p className="tutorial-gestures">张开手掌继续，握拳暂停。拇指与食指捏合，至少伸直一根其他手指，再左右移动。</p>
         {cameraError && <p className="tutorial-warning" role="status">{cameraError}</p>}
         {!!tutorial.chapters.length && <TutorialVoiceControl disabled={!loaded} onTranscript={jumpByVoice}/>}
         {tutorial.source && <a className="tutorial-source" href={tutorial.source.url} target="_blank" rel="noreferrer">
