@@ -2,12 +2,13 @@ import {useEffect, useRef, useState} from 'react';
 import {useGpioButtons} from './gpio-buttons';
 import {recognizeChapterCommand, type VoicePhase} from './voice-input';
 
-type Attempt = {controller: AbortController; stop?: () => void; finishing?: boolean};
+type Trigger = 'gpio' | 'keyboard' | number;
+type Attempt = {trigger: Trigger; controller: AbortController; stop?: () => void; finishing?: boolean};
 
 const status: Record<VoicePhase, string> = {
-  idle: '按住语音键说「上一步」或「下一步」，松开后识别。',
+  idle: '按住语音键说「上一步」或「下一步」',
   starting: '正在启动麦克风…',
-  listening: '正在录音，松开语音键后识别。',
+  listening: '正在听，松开后跳转',
   transcribing: '正在识别语音指令…',
 };
 
@@ -29,6 +30,12 @@ export default function TutorialVoiceControl({disabled, onTranscript}: {
     };
   }, [disabled]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
   function cancel(attempt: Attempt) {
     active.current = null;
     attempt.controller.abort();
@@ -36,34 +43,36 @@ export default function TutorialVoiceControl({disabled, onTranscript}: {
   }
 
   useGpioButtons(event => {
-    if (disabled) return;
-    const attempt = active.current;
     if (!event) {
+      const attempt = active.current;
       if (attempt && !attempt.finishing) cancel(attempt);
-      return;
-    }
-    if (event.action !== 'voice') return;
-    if (event.pressed) {
-      if (!attempt) void recordCommand();
-    } else if (attempt && !attempt.finishing) {
-      if (!attempt.stop) {
-        cancel(attempt);
-        setNotice('麦克风还在启动，请重新按住语音键。');
-        return;
-      }
-      attempt.finishing = true;
-      setPhase('transcribing');
-      try {
-        attempt.stop();
-      } catch {
-        cancel(attempt);
-        setNotice('无法结束录音，请重试。');
-      }
+    } else if (event.action === 'voice') {
+      if (event.pressed) void recordCommand('gpio');
+      else release('gpio');
     }
   });
 
-  async function recordCommand() {
-    const attempt: Attempt = {controller:new AbortController()};
+  function release(trigger: Trigger, cancelled = false) {
+    const attempt = active.current;
+    if (!attempt || attempt.trigger !== trigger || attempt.finishing) return;
+    if (cancelled || !attempt.stop) {
+      cancel(attempt);
+      if (!cancelled) setNotice('请按住语音键，等麦克风启动后再说。');
+      return;
+    }
+    attempt.finishing = true;
+    setPhase('transcribing');
+    try {
+      attempt.stop();
+    } catch {
+      cancel(attempt);
+      setNotice('无法结束录音，请重试。');
+    }
+  }
+
+  async function recordCommand(trigger: Trigger) {
+    if (disabled || active.current) return;
+    const attempt: Attempt = {trigger, controller:new AbortController()};
     active.current = attempt;
     setPhase('starting');
     setNotice('');
@@ -97,8 +106,36 @@ export default function TutorialVoiceControl({disabled, onTranscript}: {
     }
   }
 
-  return <div className="tutorial-voice">
-    <p className="tutorial-voice-status">{disabled ? '正在等待视频加载…' : status[phase]}</p>
-    <p className="tutorial-voice-status" role="status">{notice}</p>
-  </div>;
+  return <>
+    <p className="tutorial-voice-status" role="status">
+      {!disabled && !notice && phase === 'idle' && <span className="tutorial-keys-hint">实体键与下方按钮同序</span>}
+      {disabled ? '正在等待视频加载…' : notice || status[phase]}
+    </p>
+    <button type="button" className="tutorial-voice" disabled={disabled || phase === 'transcribing'}
+      aria-pressed={phase === 'listening'} aria-label="按住语音键说上一步或下一步"
+      onPointerDown={event => {
+        if (event.button !== 0 || !event.isPrimary) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        void recordCommand(event.pointerId);
+      }}
+      onPointerUp={event => release(event.pointerId)}
+      onPointerCancel={event => release(event.pointerId, true)}
+      onLostPointerCapture={event => release(event.pointerId, true)}
+      onContextMenu={event => event.preventDefault()}
+      onKeyDown={event => {
+        if (event.key !== ' ' && event.key !== 'Enter') return;
+        event.preventDefault();
+        if (!event.repeat) void recordCommand('keyboard');
+      }}
+      onKeyUp={event => {
+        if (event.key === ' ' || event.key === 'Enter') release('keyboard');
+      }}
+      onBlur={() => release('keyboard', true)}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="8.5" y="2" width="7" height="13" rx="3.5"/>
+        <path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6"/>
+      </svg>
+      {phase === 'listening' ? '松开识别' : '按住说话'}
+    </button>
+  </>;
 }
