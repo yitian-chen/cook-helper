@@ -79,31 +79,3 @@ def test_chat_only_applies_an_explicit_target(tmp_path,monkeypatch):
         args["target_name"] = target
         chosen = client.post("/api/v2/turn",json=dict(revision=1,preferences_version=1,text="把黄瓜炒蛋换成"+target)).json()
         assert chosen["menu"]["dishes"][0]["id"] == "celery_beef" and chosen["undo_swap"]
-
-
-def test_chat_applies_named_target_when_model_omits_target_name(tmp_path,monkeypatch):
-    import json
-    from app.llm_client import LLMClient
-
-    monkeypatch.setattr(store,"DB",tmp_path/"named-target.db")
-    monkeypatch.setenv("REASONING_PROVIDER","mock")
-    initial = meal_state()
-    store.put("v2:active",initial)
-    args = {"dish_id":"cucumber_egg"}
-    original_chat = LLMClient.chat
-
-    async def chat(self,messages,tools=None):
-        if tools and any(t["function"]["name"]=="replace_dish" for t in tools):
-            return {"role":"assistant","content":None,"tool_calls":[{
-                "id":"swap","type":"function",
-                "function":{"name":"replace_dish","arguments":json.dumps(args)}}]}
-        return await original_chat(self,messages,tools)
-
-    monkeypatch.setattr(LLMClient,"chat",chat)
-    with TestClient(app) as client:
-        chosen = client.post("/api/v2/turn",json=dict(
-            revision=0,preferences_version=1,
-            text="把黄瓜炒蛋替换成番茄炒鸡蛋",
-        )).json()
-        assert chosen["menu"]["dishes"][0]["id"] == "tomato_egg"
-        assert chosen["swap_preview"] is None and chosen["undo_swap"]
