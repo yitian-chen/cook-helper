@@ -140,6 +140,27 @@ def menu_summary(menu):
         {k:dish[k] for k in ("id","name","course")} for dish in menu["dishes"]]}
 
 
+def explicit_replacement_target(text, source_id):
+    """Resolve a dish explicitly named after 换成/替换为 without relying on the model."""
+    match=re.search(r"(?:替换|换|改)\s*(?:成|为)\s*(.+)",text)
+    if not match:
+        return None
+    target=re.sub(r"[\s，。！？,.!?、]", "", match.group(1))
+    aliases=(("西红柿","番茄"),("鸡蛋","蛋"),("西蓝花","西兰花"))
+    for old,new in aliases:
+        target=target.replace(old,new)
+    matches=[]
+    for recipe in CATALOG.values():
+        if recipe.id==source_id:
+            continue
+        name=recipe.name
+        for old,new in aliases:
+            name=name.replace(old,new)
+        if name in target:
+            matches.append(recipe.name)
+    return max(matches,key=len,default=None)
+
+
 def schema(name,state):
     params={"type":"object","properties":{},"additionalProperties":False}
     if name=="compose_menu":
@@ -341,6 +362,10 @@ async def assistant_turn(state,text,*,body,report=None):
                         args["dish_id"]=body.dish_id
                     if name=="choose_dish":
                         args["target_name"]=CATALOG[body.target_id].name
+                    requested_target=(explicit_replacement_target(body.text,args.get("dish_id"))
+                                      if name=="replace_dish" and body.action=="chat" else None)
+                    if requested_target:
+                        args["target_name"]=requested_target
                     swap=Swap.model_validate(args)
                     preview=alternatives(state,prefs,swap,kitchen)
                     previous=state.get("swap_preview") or {}
@@ -350,7 +375,8 @@ async def assistant_turn(state,text,*,body,report=None):
                         for index,option in enumerate(previous.get("options",[]),1)
                     )
                     explicit=(body.action=="chat" and not state["timeline"] and swap.target_name
-                              and (swap.target_name in body.text or ordinal_choice))
+                              and (requested_target==swap.target_name
+                                   or swap.target_name in body.text or ordinal_choice))
                     if preview["options"] and (name=="choose_dish" or explicit):
                         target=preview["options"][0]
                         apply_swap(state,swap.dish_id,target["id"],kitchen)
