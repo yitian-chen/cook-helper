@@ -42,6 +42,26 @@
 
 .flow-scroll-buttons { display: flex; gap: 8px; }
 .flow-scroll-buttons button { width: 46px; padding: 0; border-radius: 50%; }
+.flow-follow-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  color: #685a49;
+  background: #f5efe6;
+  font-size: 15px;
+  font-weight: 650;
+}
+.flow-follow-status.manual { color: #8e2d20; background: #fff0e9; }
+.flow-follow-status button {
+  min-height: 30px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 14px;
+}
 .flow-scroll {
   overflow: auto;
   max-height: min(64dvh, 670px);
@@ -105,6 +125,7 @@
 }
 .flow-track + .flow-track { padding-top: 0; }
 button.flow-node {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -112,8 +133,8 @@ button.flow-node {
   gap: 3px;
   margin-inline: 4px;
   min-width: 0;
-  min-height: 72px;
-  padding: 7px 12px;
+  min-height: 112px;
+  padding: 7px 8px;
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.25;
@@ -123,7 +144,15 @@ button.flow-node {
   border-radius: 12px;
   background: var(--flow-gold);
   overflow-wrap: anywhere;
+  overflow: hidden;
   touch-action: manipulation;
+}
+.flow-node-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
 }
 button.flow-node.waiting {
   background: #fff4dd;
@@ -135,6 +164,23 @@ button.flow-node.completed {
   background: #f2eee8;
 }
 button.flow-node.completed .flow-node-name { text-decoration: line-through; }
+button.flow-node.current {
+  padding-bottom: 29px;
+  border-color: var(--red);
+  box-shadow: inset 0 0 0 2px rgba(230, 48, 35, .2);
+}
+button.flow-node.current::after {
+  content: "当前";
+  position: absolute;
+  bottom: 5px;
+  right: 7px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--red);
+  font-size: 12px;
+  line-height: 1.25;
+}
 button.flow-node:focus-visible { outline-offset: -3px; }
 .flow-node-time {
   display: flex;
@@ -176,8 +222,9 @@ button.flow-node:focus-visible { outline-offset: -3px; }
   .flow-label { padding-inline: 8px; font-size: 17px; }
   .flow-total { font-size: 16px; }
   .flow-scroll-buttons { margin-left: auto; }
+  .flow-follow-status { order: 1; width: 100%; justify-content: space-between; }
   .cooking-flow-head:has(.flow-scroll-buttons) .flow-total {
-    order: 1;
+    order: 2;
     margin-left: 0;
     width: 100%;
     font-size: 15px;
@@ -186,4 +233,8 @@ button.flow-node:focus-visible { outline-offset: -3px; }
   .flow-total progress { display: none; }
   .flow-scroll { border-radius: 13px; }
   .cooking-flow-meta { font-size: 15px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-scroll { scroll-behavior: auto; }
 }

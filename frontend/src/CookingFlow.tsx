@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import './cooking-flow.css';
 
 type Task = {
@@ -76,7 +76,10 @@ function stageLabel(stage: Stage) {
  return stage.tasks.map(task => task.action.split(/[，,；;]/, 1)[0]).join('、');
 }
 
-function TimelineScrollButtons({scroller}: {scroller: React.RefObject<HTMLDivElement | null>}) {
+function TimelineScrollButtons({scroller, onManualView}: {
+ scroller: React.RefObject<HTMLDivElement | null>;
+ onManualView: () => void;
+}) {
  const [canGoBack, setCanGoBack] = useState(false);
  const [canGoForward, setCanGoForward] = useState(false);
 
@@ -99,7 +102,10 @@ function TimelineScrollButtons({scroller}: {scroller: React.RefObject<HTMLDivEle
 
  function scroll(direction: number) {
   const view = scroller.current;
-  if (view) view.scrollBy({left:direction * view.clientWidth * 0.6, behavior:'smooth'});
+  if (view) {
+   onManualView();
+   view.scrollBy({left:direction * view.clientWidth * 0.6, behavior:'smooth'});
+  }
  }
 
  if (!canGoBack && !canGoForward) return null;
@@ -137,6 +143,75 @@ export default function CookingFlow({timeline, busy, onMark}: {
  }
  const done = new Set(timeline.done);
  const completedCount = stages.filter(stage => stage.tasks.every(task => done.has(task.id))).length;
+ const unfinished = stages.filter(stage => !stage.tasks.every(task => done.has(task.id)));
+ const frontierStart = unfinished.length ? Math.min(...unfinished.map(stage => stage.start)) : null;
+ const adjacentCompleted = frontierStart === null ? [] : stages.filter(stage =>
+  stage.end === frontierStart && stage.tasks.every(task => done.has(task.id))
+ );
+ const contextWidth = adjacentCompleted.reduce((width, stage) =>
+  Math.max(width, (x.get(stage.end)! - x.get(stage.start)!) / 3), 0);
+ const followPosition = frontierStart === null ? null : Math.max(0,
+  x.get(frontierStart)! - Math.min(96, Math.max(contextWidth, contextWidth ? 32 : 0))
+ );
+ const followPositionRef = useRef<number | null>(followPosition);
+ followPositionRef.current = followPosition;
+ const manualTimer = useRef<number | null>(null);
+ const manualTicker = useRef<number | null>(null);
+ const autoFinishTimer = useRef<number | null>(null);
+ const autoScrolling = useRef(false);
+ const pointerOrigin = useRef<{x: number; y: number} | null>(null);
+ const previousFollowState = useRef<{timelineId: string; doneKey: string} | null>(null);
+ const [manualSeconds, setManualSeconds] = useState<number | null>(null);
+
+ const clearManualTimers = useCallback(() => {
+  if (manualTimer.current !== null) window.clearTimeout(manualTimer.current);
+  if (manualTicker.current !== null) window.clearInterval(manualTicker.current);
+  manualTimer.current = null;
+  manualTicker.current = null;
+ }, []);
+
+ const followCurrent = useCallback((smooth = true) => {
+  const view = scroller.current;
+  if (!view) return;
+  clearManualTimers();
+  setManualSeconds(null);
+  if (autoFinishTimer.current !== null) window.clearTimeout(autoFinishTimer.current);
+  autoScrolling.current = true;
+  const maximum = Math.max(0, view.scrollWidth - view.clientWidth);
+  const target = followPositionRef.current === null ? maximum : Math.min(maximum, followPositionRef.current);
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  view.scrollTo({left:target, behavior:smooth && !reducedMotion ? 'smooth' : 'auto'});
+  autoFinishTimer.current = window.setTimeout(() => {
+   autoScrolling.current = false;
+  }, smooth && !reducedMotion ? 650 : 0);
+ }, [clearManualTimers, scroller]);
+
+ const beginManualView = useCallback(() => {
+  const view = scroller.current;
+  if (!view || view.scrollWidth <= view.clientWidth + 1) return;
+  if (autoFinishTimer.current !== null) window.clearTimeout(autoFinishTimer.current);
+  autoScrolling.current = false;
+  clearManualTimers();
+  const expiresAt = Date.now() + 5000;
+  setManualSeconds(5);
+  manualTicker.current = window.setInterval(() => {
+   setManualSeconds(Math.max(1, Math.ceil((expiresAt - Date.now()) / 1000)));
+  }, 250);
+  manualTimer.current = window.setTimeout(() => followCurrent(), 5000);
+ }, [clearManualTimers, followCurrent, scroller]);
+
+ const doneKey = [...done].sort().join('|');
+ useEffect(() => {
+  const smooth = previousFollowState.current?.timelineId === timeline.id;
+  previousFollowState.current = {timelineId:timeline.id, doneKey};
+  const frame = window.requestAnimationFrame(() => followCurrent(smooth));
+  return () => window.cancelAnimationFrame(frame);
+ }, [doneKey, timeline.id, followCurrent]);
+
+ useEffect(() => () => {
+  clearManualTimers();
+  if (autoFinishTimer.current !== null) window.clearTimeout(autoFinishTimer.current);
+ }, [clearManualTimers]);
 
  const ticks = [[0, 0]];
  for (const [minute, position] of x) {
@@ -161,9 +236,28 @@ export default function CookingFlow({timeline, busy, onMark}: {
     <progress aria-label="烹饪进度" value={completedCount} max={stages.length || 1}/>
     <span>已完成 {completedCount}/{stages.length}</span>
    </div>
-   <TimelineScrollButtons scroller={scroller}/>
+   <div className={'flow-follow-status' + (manualSeconds !== null ? ' manual' : '')} aria-live="polite">
+    {manualSeconds !== null ? <>
+     <span>手动查看中 · {manualSeconds} 秒后返回</span>
+     <button type="button" onClick={() => followCurrent()}>立即返回</button>
+    </> : <span>{frontierStart === null ? '全部步骤已完成' : '正在跟随当前步骤'}</span>}
+   </div>
+   <TimelineScrollButtons scroller={scroller} onManualView={beginManualView}/>
   </div>
-  <div ref={scroller} className="flow-scroll" tabIndex={0} role="region" aria-label="可横向滚动的烹饪流程">
+  <div ref={scroller} className="flow-scroll" tabIndex={0} role="region" aria-label="可横向滚动的烹饪流程"
+   onWheel={beginManualView}
+   onPointerDown={event => {
+    pointerOrigin.current = {x:event.clientX, y:event.clientY};
+   }}
+   onPointerMove={event => {
+    const origin = pointerOrigin.current;
+    if (origin && (event.buttons || event.pointerType === 'touch') &&
+        Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 8) {
+     beginManualView();
+    }
+   }}
+   onPointerUp={() => { pointerOrigin.current = null; }}
+   onPointerCancel={() => { pointerOrigin.current = null; }}>
    <div className="flow-chart" style={{minWidth:'calc(var(--flow-label-width) + ' + chartWidth + 'px)'}}>
     <div className="flow-row flow-header" aria-hidden="true">
      <span className="flow-label">菜品</span>
@@ -182,8 +276,12 @@ export default function CookingFlow({timeline, busy, onMark}: {
         const {tasks, start, end, waiting} = stage;
         const id = tasks[0].id;
         const complete = tasks.every(task => done.has(task.id));
+        const current = !complete && start === frontierStart;
         return <button type="button" key={id}
-         className={'flow-node' + (waiting ? ' waiting' : '') + (complete ? ' completed' : '')}
+         data-stage-id={id}
+         title={`${stageLabel(stage)}，${start}–${end} 分钟`}
+         className={'flow-node' + (waiting ? ' waiting' : '') + (complete ? ' completed' : '') +
+          (current ? ' current' : '')}
          aria-label={dish + '，' + stageLabel(stage) + '，第 ' + start + ' 到 ' + end + ' 分钟'}
          aria-pressed={complete}
          disabled={busy}
