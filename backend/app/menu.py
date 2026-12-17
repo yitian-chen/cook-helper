@@ -1,5 +1,6 @@
 """Portion and rank whole menus against one shared inventory."""
 import math
+import random
 from collections import defaultdict
 from typing import Literal
 
@@ -71,7 +72,8 @@ def rank(recipe, existing, items, people, slots):
             -sum(min(1,d["missing"]/d["required"]) for d in combined if d["missing"])
             -.003*recipe.time_minutes)
 
-def make_menu(items, prefs, options, revision, previous=None, replace=None, wanted=None, preferred=()):
+def make_menu(items, prefs, options, revision, previous=None, replace=None, wanted=None, preferred=(),
+              randomize=False):
     people = options.people or prefs.servings
     slots = options.dishes if options.dishes is not None else min(8, 2+(people-1)//3)+int(options.soup)
     if people==1 and options.dishes is None and options.staple and not options.soup:
@@ -108,7 +110,7 @@ def make_menu(items, prefs, options, revision, previous=None, replace=None, want
         def priority(recipe):
             featured = {i.ingredient_id for i in recipe.ingredients if i.role != "seasoning"}
             return len(featured & unused_preferred), rank(recipe,chosen,items,people,count)
-        best=max(candidates,key=priority)
+        best=random.choice(candidates) if randomize else max(candidates,key=priority)
         unused_preferred.difference_update(i.ingredient_id for i in best.ingredients if i.role != "seasoning")
         chosen.append(portions(best,people,count))
     if replace:

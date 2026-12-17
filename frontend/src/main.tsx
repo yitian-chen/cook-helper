@@ -10,6 +10,7 @@ import TutorialDialog, {type Tutorial} from './TutorialDialog';
 import MealReports, {type Nutrition, type Shopping} from './MealReports';
 import WorkspaceIcon from './WorkspaceIcon';
 import {ButtonGuide, CloseButton, Counter} from './Controls';
+import {speakText, stopSpeech} from './speech-output';
 import './style.css';
 
 type Pref = {
@@ -44,7 +45,21 @@ type Alternative = {
   needs_shopping: boolean;
   equipment: string[];
 };
-type Preview = {dish_id: string; options: Alternative[]};
+type CandidateRequest = {
+  mode: 'replace' | 'add';
+  dish_id: string | null;
+  ingredient_id?: string | null;
+  exclude_ingredients?: string[];
+  avoid_equipment?: string[];
+  quick?: boolean;
+};
+type Preview = {
+  mode: 'replace' | 'add';
+  dish_id: string | null;
+  request?: CandidateRequest;
+  options: Alternative[];
+  source?: 'agent' | 'direct';
+};
 type Run = {
   items: Ingredient[];
   extra_foods: string[];
@@ -53,7 +68,7 @@ type Run = {
   shopping?: Shopping | null;
   nutrition?: Nutrition | null;
   swap_preview?: Preview | null;
-  undo_swap?: {menu: {dishes: Dish[]}} | null;
+  undo_swap?: {menu: {dishes: Dish[]}; operation?: 'replace' | 'add' | 'remove'} | null;
   session_id: string;
   revision: number;
   preferences_version: number;
@@ -82,8 +97,11 @@ const toolLabels: Record<string, string> = {
   write_inventory: '更新食材库存',
   compose_menu: '搭配整餐',
   replace_dish: '比较替代菜',
+  recommend_dishes: '推荐候选菜',
+  add_dish: '增加菜品',
+  remove_dish: '删除菜品',
   choose_dish: '更新餐单',
-  undo_swap: '恢复原菜',
+  undo_swap: '撤销餐单修改',
   confirm_menu: '确定餐单',
   confirm_ready: '确认备餐',
   generate_timeline: '编排烹饪流程',
@@ -174,17 +192,30 @@ function App() {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null),
-    [swapRequest, setSwapRequest] = useState('');
-  const panel = useRef<HTMLDivElement>(null);
+    candidatePanel = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState<ToolProgress[] | null>(null);
   const dialog = useRef<HTMLDialogElement>(null),
     main = useRef<HTMLElement>(null);
   const kitchenDialog = useRef<HTMLDialogElement>(null);
   const [equipment, setEquipment] = useState<Kitchen>(initialKitchen);
   const [storedKitchen, setStoredKitchen] = useState<Kitchen | null>(null);
+  const lastSpoken = useRef('');
+  function announce(text: string) {
+    const value = text.trim().replace(/[*#`_]/g, '');
+    if (!value || value === lastSpoken.current) return;
+    lastSpoken.current = value;
+    void speakText(value.slice(0, 500), `v2-${run?.session_id ?? 'session'}-${Date.now()}`).catch(() => {});
+  }
+  function announceAttention(next: Run) {
+    if (next.questions.length) {
+      announce(next.questions.join('。'));
+      return;
+    }
+    const content = next.messages.at(-1)?.content ?? '';
+    if (/过敏|未收录|无法|失败|不确定|没有听清|请(?:选择|确认|说明|填写|先)|[？?]\s*$/.test(content)) announce(content);
+  }
   function applyState(next: Run) {
-    setPreview(next.swap_preview ?? null);
-    setSwapRequest('');
+    setPreview(next.swap_preview ? {...next.swap_preview, source: 'agent'} : null);
     setRun(next);
   }
   function openKitchen() {
@@ -249,7 +280,7 @@ function App() {
     main.current?.scrollTo(0, 0);
   }, [stage, run?.session_id, run?.questions?.length, notice]);
   useEffect(() => {
-    if (preview) panel.current?.scrollIntoView({block: 'nearest'});
+    if (preview) candidatePanel.current?.scrollIntoView({block: 'nearest'});
   }, [preview]);
   async function action(fn: () => Promise<void>) {
     setError('');
@@ -258,7 +289,9 @@ function App() {
     try {
       await fn();
     } catch (e) {
-      setError((e as Error).message);
+      const message = (e as Error).message;
+      setError(message);
+      announce(message);
       try {
         const [state, p] = await Promise.all([currentRun(run!.session_id), api<Pref>('/preferences')]);
         applyState(state);
@@ -329,6 +362,7 @@ function App() {
       setFile(null);
       setStageOverride(next.swap_preview ? 1 : null);
       applyState(next);
+      announceAttention(next);
       const inventoryChanged =
         JSON.stringify([next.items, next.extra_foods]) !== JSON.stringify([run?.items, run?.extra_foods]);
       if (
@@ -353,22 +387,33 @@ function App() {
     await action(async () => {
       const next = await askAgent('/v2/turn', {...version(), action: 'clarify', question, choice});
       applyState(next);
+      announceAttention(next);
       if (!next.questions.length) setStageOverride(null);
     });
   }
-  async function openAlternatives(dish: Dish) {
-    if (preview?.dish_id === dish.id) {
+  async function openCandidates(mode: 'replace' | 'add', dish?: Dish, refresh = false) {
+    if (!refresh && preview?.mode === mode && preview?.dish_id === (dish?.id ?? null)) {
       setPreview(null);
       return;
     }
     await action(async () => {
-      const options = await api<Preview>('/v2/alternatives', {...version(), dish_id: dish.id});
-      setSwapRequest('');
-      setPreview(options);
+      const previous = preview?.mode === mode && preview?.dish_id === (dish?.id ?? null) ? preview : null;
+      const request = previous?.request;
+      const options = await api<Preview>('/v2/candidates', {
+        ...version(),
+        mode,
+        dish_id: dish?.id,
+        ingredient_id: request?.ingredient_id,
+        exclude_ingredients: request?.exclude_ingredients ?? [],
+        avoid_equipment: request?.avoid_equipment ?? [],
+        quick: request?.quick ?? false,
+        exclude_ids: refresh ? previous?.options.map((option) => option.id) ?? [] : [],
+      });
+      setPreview({...options, source: 'direct'});
     });
   }
   async function menuAction(
-    kind: 'replace' | 'choose' | 'undo' | 'confirm' | 'ready' | 'schedule',
+    kind: 'replace' | 'choose' | 'choose_add' | 'remove' | 'undo' | 'confirm' | 'ready' | 'schedule',
     dish?: Dish,
     target?: Alternative
   ) {
@@ -379,7 +424,6 @@ function App() {
         action: kind,
         dish_id: dish?.id,
         target_id: target?.id,
-        text: kind === 'replace' ? swapRequest.trim() : undefined,
       });
       applyState(next);
       if (kind === 'confirm' || kind === 'ready' || kind === 'schedule') setStageOverride(null);
@@ -627,77 +671,72 @@ function App() {
                       {tutorialButton(d.id, d.name)}
                       <button
                         disabled={busy}
-                        aria-expanded={preview?.dish_id === d.id}
-                        onClick={() => openAlternatives(d)}
+                        aria-expanded={preview?.mode === 'replace' && preview?.dish_id === d.id}
+                        onClick={() => openCandidates('replace', d)}
                       >
                         <WorkspaceIcon name="swap" />
-                        {preview?.dish_id === d.id ? '收起候选' : '换这道'}
+                        {preview?.mode === 'replace' && preview?.dish_id === d.id ? '收起候选' : '换这道'}
+                      </button>
+                      <button
+                        disabled={busy || run.menu!.dishes.length <= 1}
+                        aria-label={'删除' + d.name}
+                        onClick={() => menuAction('remove', d)}
+                      >
+                        <WorkspaceIcon name="minus" />
+                        删除
                       </button>
                     </div>
-                    {preview?.dish_id === d.id && (
-                      <div className="swap-panel" ref={panel} aria-label={d.name + '的替代菜'}>
-                        <h4>挑一道替代菜</h4>
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            if (swapRequest.trim() && !busy) menuAction('replace', d);
-                          }}
-                        >
-                          <input
-                            aria-label="本次换菜要求"
-                            placeholder="例如：想用牛肉、不用炒锅"
-                            maxLength={500}
-                            value={swapRequest}
-                            onChange={(e) => setSwapRequest(e.target.value)}
-                          />
-                          <button disabled={busy || !swapRequest.trim()}>筛选</button>
-                        </form>
-                        {!preview.options.length && <p>没有符合这次要求的替代菜。可以调整条件，或保留原菜。</p>}
-                        {run.timeline && <p>换菜后需要重新安排烹饪流程。</p>}
-                        {preview.options.map((option) => (
-                          <section className="swap-option" key={option.id}>
-                            <strong>{option.name}</strong>
-                            <small>约 {option.minutes} 分钟</small>
-                            <p>
-                              {option.reason}
-                              {option.equipment.length
-                                ? ' · ' + option.equipment.map((e) => kitchenLabels[e as keyof Kitchen]).join('、')
-                                : ''}
-                            </p>
-                            <p>
-                              {(run.confirmed ?? run.ready) && option.added.length
-                                ? '多买 ' + quantities(option.added)
-                                : option.added.length
-                                  ? '需要额外采购'
-                                  : option.needs_shopping
-                                    ? '无需额外添购'
-                                    : '整餐无需添购'}
-                              {(run.confirmed ?? run.ready) && option.saved.length
-                                ? '；少买 ' + quantities(option.saved)
-                                : ''}
-                            </p>
-                            <div className="recipe-actions">
-                              {tutorialButton(option.id, option.name)}
-                              <button
-                                disabled={busy}
-                                aria-label={'换成' + option.name}
-                                onClick={() => menuAction('choose', d, option)}
-                              >
-                                换成这道
-                              </button>
-                            </div>
-                          </section>
-                        ))}
-                      </div>
-                    )}
                   </article>
                 ))}
+                <button className="recipe-card add-dish-card" disabled={busy} onClick={() => openCandidates('add')}>
+                  <WorkspaceIcon name="plus" />
+                  添加一道菜
+                </button>
               </div>
+              {preview && (
+                <div className="swap-panel" ref={candidatePanel} aria-label="候选菜">
+                  <div className="candidate-heading">
+                    <h4>{preview.mode === 'add' ? '挑一道要添加的菜' : '挑一道替代菜'}</h4>
+                    <button disabled={busy} onClick={() => openCandidates(
+                      preview.mode,
+                      run.menu!.dishes.find((dish) => dish.id === preview.dish_id),
+                      true,
+                    )}>
+                      <WorkspaceIcon name="swap" />
+                      换一批
+                    </button>
+                  </div>
+                  {preview.source === 'agent' && latestResponse && (
+                    <p className="swap-feedback" role="status">{latestResponse}</p>
+                  )}
+                  {!preview.options.length && <p>暂时没有符合条件的候选菜，可以在底部换一种说法。</p>}
+                  <div className="candidate-grid">
+                    {preview.options.map((option) => (
+                      <section className="swap-option" key={option.id}>
+                        <strong>{option.name}</strong>
+                        <small>约 {option.minutes} 分钟</small>
+                        <p>{option.reason}</p>
+                        <p>{option.added.length ? '需要额外采购' : '无需额外添购'}</p>
+                        <div className="recipe-actions">
+                          {tutorialButton(option.id, option.name)}
+                          <button disabled={busy} onClick={() => menuAction(
+                            preview.mode === 'add' ? 'choose_add' : 'choose',
+                            run.menu!.dishes.find((dish) => dish.id === preview.dish_id),
+                            option,
+                          )}>
+                            {preview.mode === 'add' ? '添加这道' : '换成这道'}
+                          </button>
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                </div>
+              )}
               {run.undo_swap && (
                 <div className="undo-swap">
-                  已换成{run.menu.dishes.find((d) => !run.undo_swap!.menu.dishes.some((old) => old.id === d.id))?.name}{' '}
+                  餐单已修改{' '}
                   <button disabled={busy} onClick={() => menuAction('undo')}>
-                    撤销换菜
+                    撤销修改
                   </button>
                 </div>
               )}
@@ -804,6 +843,8 @@ function App() {
           busy={busy}
           disabled={!run || !saved || !!openTutorial || cameraOpen}
           sessionId={run?.session_id}
+          onVoiceStart={() => void stopSpeech().catch(() => {})}
+          onAttention={announce}
           placeholder={
             ['输入食材，如番茄、鸡蛋、牛肉', '说说想换的菜或想吃什么…', '补充刚买到的食材…', '输入烹饪问题…'][stage]
           }

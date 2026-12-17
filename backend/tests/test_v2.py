@@ -234,6 +234,36 @@ def test_first_inventory_tool_uses_request_then_waits_for_menu_confirmation(tmp_
         assert confirmed["nutrition"]["per_person"]
 
 
+def test_offline_text_skips_semantic_parsing_and_opens_recipe_selection(tmp_path, monkeypatch):
+    from app.main import app
+
+    monkeypatch.setattr(store, "DB", tmp_path / "offline-demo.db")
+    monkeypatch.setenv("REASONING_PROVIDER", "mock")
+    monkeypatch.setenv("OFFLINE_DEMO_MENU", "1")
+    with TestClient(app) as client:
+        response = client.post("/api/v2/turn", json={
+            "revision": 0,
+            "preferences_version": 1,
+            "text": "芹菜 菠菜 冬瓜 三文鱼",
+        })
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["menu"] and len(result["menu"]["dishes"]) >= 2
+    assert not result["confirmed"]
+    assert result["questions"] == []
+    assert result["messages"][-1]["content"] == "工具执行完成。"
+
+    with TestClient(app) as client:
+        unchanged = client.post("/api/v2/turn", json={
+            "revision": result["revision"],
+            "preferences_version": 1,
+            "text": "换一道菜",
+        }).json()
+    assert unchanged["menu"] == result["menu"]
+    assert "请使用菜品卡片" in unchanged["messages"][-1]["content"]
+
+
 def test_supplementing_a_confirmed_menu_keeps_dishes_and_refreshes_reports(tmp_path, monkeypatch):
     from app import v2, v2_state
     from app.main import app

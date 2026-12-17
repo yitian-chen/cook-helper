@@ -290,10 +290,12 @@ main { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .recipe-actions button.tutorial-button { border-color: #ffdb83; background: #fff0c6; }
 .recipe-actions button.tutorial-button svg { fill: var(--ink); }
 .recipe-actions button.tutorial-button:hover { background: #ffdb83; }
-.recipe-card:has(.swap-panel) { grid-column: 1/-1; }
 .swap-panel, .swap-option { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 16px; }
-.swap-panel form { display: flex; align-items: center; margin: 12px 0; gap: 8px; }
-.swap-panel input { min-width: 0; flex: 1; }
+.swap-feedback { margin: 12px 0; padding: 12px 14px; border-radius: 14px; color: #9f2d20; background: #fff0e9; }
+.add-dish-card { min-height: 180px; align-items: center; justify-content: center; border-style: dashed; color: var(--red); font-weight: 750; }
+.add-dish-card svg { width: 32px; height: 32px; }
+.candidate-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.candidate-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: 16px; }
 .swap-option small { margin-left: 15px; color: var(--muted); }
 .swap-option p { margin: 6px 0; }
 .swap-option .recipe-actions { margin-top: 12px; }

@@ -16,6 +16,8 @@ type MealInputProps = {
   disabled: boolean;
   placeholder: string;
   sessionId?: string;
+  onVoiceStart?: () => void;
+  onAttention?: (text: string) => void;
 };
 
 type VoiceAttempt = {controller: AbortController; hardware: boolean; stop?: () => void};
@@ -41,6 +43,8 @@ export default function MealInput({
   disabled,
   placeholder,
   sessionId,
+  onVoiceStart,
+  onAttention,
 }: MealInputProps) {
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
   const [notice, setNotice] = useState('');
@@ -102,6 +106,7 @@ export default function MealInput({
   });
 
   async function startVoice(hardware: boolean) {
+    onVoiceStart?.();
     const attempt: VoiceAttempt = {controller: new AbortController(), hardware};
     voiceAttempt.current = attempt;
     setVoicePhase('starting');
@@ -127,7 +132,9 @@ export default function MealInput({
       ).trim();
       if (voiceAttempt.current !== attempt) return;
       if (!text) {
-        setNotice('没有听清，可以再试一次。');
+        const message = '没有听清，可以再试一次。';
+        setNotice(message);
+        onAttention?.(message);
         return;
       }
       const updated = [latestDraft.current.trimEnd(), text].filter(Boolean).join(' ');
@@ -135,7 +142,9 @@ export default function MealInput({
       onDraft(latestDraft.current);
     } catch (error) {
       if (voiceAttempt.current !== attempt) return;
-      setNotice(error instanceof Error ? error.message : '语音输入暂时不可用，可以直接输入文字。');
+      const message = error instanceof Error ? error.message : '语音输入暂时不可用，可以直接输入文字。';
+      setNotice(message);
+      onAttention?.(message);
     } finally {
       if (voiceAttempt.current === attempt) {
         voiceAttempt.current = null;

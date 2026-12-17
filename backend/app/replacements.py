@@ -1,4 +1,5 @@
-"""Compare a single dish change in the context of the complete meal."""
+"""Recommend and apply incremental menu changes."""
+from typing import Literal
 from pydantic import Field
 
 from .cooking import Resource, STEPS
@@ -15,17 +16,24 @@ class Swap(Strict):
     target_name: str | None = None
 
 
+class Recommendation(Swap):
+    mode: Literal["replace", "add"] = "add"
+    dish_id: str | None = None
+
+
 def shopping_amounts(dishes, items):
     return {(row["name"], row["unit"]): row["missing"]
             for row in inventory_details(dishes, items) if row["missing"]}
 
 
-def alternatives(state, prefs, swap, kitchen):
+def recommendations(state, prefs, request, kitchen, exclude_ids=()):
     menu = state["menu"]
-    existing = [d for d in menu["dishes"] if d["id"] != swap.dish_id]
-    if len(existing) == len(menu["dishes"]):
+    source = request.dish_id
+    if request.mode == "replace" and source not in {d["id"] for d in menu["dishes"]}:
         raise ValueError("请选择当前餐单中的菜")
-    original = CATALOG[swap.dish_id]
+    existing = ([d for d in menu["dishes"] if d["id"] != source]
+                if request.mode == "replace" else list(menu["dishes"]))
+    original = CATALOG[source] if source else None
     items = state["items"]
     stock = {i["ingredient_id"] for i in items if i["amount"] != 0}
     preferred = set(state.get("preferred_foods", []))
@@ -33,23 +41,24 @@ def alternatives(state, prefs, swap, kitchen):
     before = shopping_amounts(menu["dishes"], items)
     candidates = []
     for recipe in CATALOG.values():
-        if recipe.id in used or not allowed(recipe, prefs):
+        if recipe.id in used or recipe.id in exclude_ids or not allowed(recipe, prefs):
             continue
-        if swap.target_name and recipe.name != swap.target_name:
+        if request.target_name and recipe.name != request.target_name:
             continue
-        if not swap.target_name and recipe.course != original.course and {recipe.course, original.course} != {"main","side"}:
+        if (request.mode == "replace" and not request.target_name
+                and recipe.course != original.course and {recipe.course, original.course} != {"main","side"}):
             continue
         featured = {i.ingredient_id for i in recipe.ingredients if not i.optional and i.role != "seasoning"}
-        if swap.ingredient_id and swap.ingredient_id not in featured:
+        if request.ingredient_id and request.ingredient_id not in featured:
             continue
-        if any(i.ingredient_id in swap.exclude_ingredients for i in recipe.ingredients):
+        if any(i.ingredient_id in request.exclude_ingredients for i in recipe.ingredients):
             continue
         equipment = {e for step in STEPS[recipe.id] for e in step["equipment"]}
         if kitchen and "rice_cooker" in equipment and not kitchen["rice_cooker"]:
             equipment = equipment - {"rice_cooker"} | {"pot","burner"}
-        if equipment.intersection(swap.avoid_equipment) or kitchen and any(not kitchen[e] for e in equipment):
+        if equipment.intersection(request.avoid_equipment) or kitchen and any(not kitchen[e] for e in equipment):
             continue
-        count = len(menu["dishes"])
+        count = len(menu["dishes"]) + (request.mode == "add")
         dish = portions(recipe, menu["people"], count)
         after = shopping_amounts([*existing, dish], items)
         added = [dict(name=n, unit=u, amount=round(q-before.get((n,u),0),2))
@@ -62,7 +71,7 @@ def alternatives(state, prefs, swap, kitchen):
             reasons.append("用上现有的" + "、".join(INGREDIENTS[k]["name"] for k in have[:3]))
         if "burner" not in equipment:
             reasons.append("不用占灶眼")
-        elif original.time_minutes > recipe.time_minutes:
+        elif original and original.time_minutes > recipe.time_minutes:
             reasons.append(f"比原菜约快 {original.time_minutes-recipe.time_minutes} 分钟")
         if not reasons:
             reasons.append("主要食材是" + "、".join(INGREDIENTS[k]["name"] for k in sorted(featured)[:3]))
@@ -73,26 +82,65 @@ def alternatives(state, prefs, swap, kitchen):
         candidates.append((row, featured, score))
     result = []
     covered = set()
-    while candidates and len(result) < 3:
+    while candidates and len(result) < 4:
         def priority(entry):
             row, foods, score = entry
             overlap = len(foods & covered)/max(1,len(foods))
-            return (-row["minutes"] if swap.quick else 0, score - 4*overlap, -row["minutes"])
+            return (-row["minutes"] if request.quick else 0, score - 4*overlap, -row["minutes"])
         best = max(candidates,key=priority)
         result.append(best[0])
         covered.update(best[1])
         candidates.remove(best)
-    return dict(dish_id=swap.dish_id,options=result)
+    return dict(mode=request.mode,dish_id=source,request=request.model_dump(),options=result)
+
+
+def alternatives(state, prefs, swap, kitchen):
+    return recommendations(state, prefs, Recommendation(mode="replace",**swap.model_dump()), kitchen)
+
+
+def remember_menu(state, kitchen, operation):
+    state["undo_swap"] = {k:state[k] for k in ("menu","ready","timeline")}
+    state["undo_swap"].update(kitchen=kitchen,operation=operation)
+
+
+def reflow(menu, recipe_ids):
+    count = len(recipe_ids)
+    return {**menu, "dishes":[portions(CATALOG[recipe_id],menu["people"],count)
+                               for recipe_id in recipe_ids]}
 
 
 def apply_swap(state, source, target, kitchen):
     menu = state["menu"]
-    replacement = portions(CATALOG[target], menu["people"], len(menu["dishes"]))
-    dishes = [replacement if d["id"] == source else d for d in menu["dishes"]]
-    state["undo_swap"] = {k:state[k] for k in ("menu","ready","timeline")}
-    state["undo_swap"]["kitchen"] = kitchen
+    remember_menu(state,kitchen,"replace")
+    ids=[target if d["id"]==source else d["id"] for d in menu["dishes"]]
     state["confirmed"] = state.get("confirmed", state["ready"])
-    state.update(menu={**menu,"version":menu["version"]+1,"dishes":dishes},
+    state.update(menu={**reflow(menu,ids),"version":menu["version"]+1},
+                 ready=False,timeline=None,swap_preview=None)
+
+
+def apply_add(state, target, kitchen):
+    menu=state["menu"]
+    if target in {dish["id"] for dish in menu["dishes"]}:
+        raise ValueError("这道菜已经在当前餐单中")
+    if len(menu["dishes"]) >= 10:
+        raise ValueError("当前餐单最多包含 10 道菜")
+    remember_menu(state,kitchen,"add")
+    state["confirmed"]=state.get("confirmed",state["ready"])
+    ids=[d["id"] for d in menu["dishes"]]+[target]
+    state.update(menu={**reflow(menu,ids),"version":menu["version"]+1},
+                 ready=False,timeline=None,swap_preview=None)
+
+
+def apply_remove(state, source, kitchen):
+    menu=state["menu"]
+    if source not in {dish["id"] for dish in menu["dishes"]}:
+        raise ValueError("请选择当前餐单中的菜")
+    if len(menu["dishes"]) <= 1:
+        raise ValueError("餐单至少需要保留一道菜")
+    remember_menu(state,kitchen,"remove")
+    state["confirmed"]=state.get("confirmed",state["ready"])
+    ids=[d["id"] for d in menu["dishes"] if d["id"]!=source]
+    state.update(menu={**reflow(menu,ids),"version":menu["version"]+1},
                  ready=False,timeline=None,swap_preview=None)
 
 
